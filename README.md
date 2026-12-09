@@ -34,14 +34,15 @@ tested on, a single very specific setup:
 | **GPU** | NVIDIA **RTX PRO 6000 Blackwell** — compute capability **12.0 (`sm_120`)** |
 | **OS** | CachyOS (Arch Linux), Python 3.14, system packages only — no venv, no pip |
 | **Compositor** | niri 26.04, strict Wayland (no X11 fallback) |
-| **Shell** | Noctalia v5.2.1 (plugin API 30+) — optional bar/panel/recording indicator |
-| **Audio** | PipeWire 1.6.8 |
+| **Shell** | Optional Noctalia v5 plugin (API 30+) — lint passed on 5.6.0 and 5.7.0 |
+| **Audio** | PipeWire 1.6.12; `pipewire-audio` provides `pw-record` |
 | **Injection** | `wtype` for native apps; `ydotool` + `uinput` if you dictate into Electron apps |
 
 The critical constraint is the GPU. This depends on a **Blackwell-specific build of
 `python-pywhispercpp` compiled with `CMAKE_CUDA_ARCHITECTURES=120`** — it contains
-`sm_120` kernels and nothing else. On a 30-series, 40-series, or any pre-Blackwell card
-it will not run until you rebuild the CUDA package for your own architecture. On AMD,
+only kernels for this GPU (`sm_120a` in the `pywhispercpp` 1.5.2 build). On a
+30-series, 40-series, or any pre-Blackwell card it will not run until you rebuild
+the CUDA package for your own architecture. On AMD,
 Intel, or CPU-only it will not run at all.
 
 If you have different hardware you are welcome to fork it, but expect to change the
@@ -94,6 +95,12 @@ CLI commands, models and niri keybinds remain unchanged.
 
 The installer is idempotent and refuses to run as root. Models are downloaded on demand
 into `~/.local/share/waylandbettervoice/models/` — nothing is fetched without you asking.
+
+**Updating on Arch:** Use a full system upgrade (`sudo pacman -Syu`), not a partial
+Python or CUDA upgrade. Pacman does not rebuild these two local packages. After a
+Python minor-version change, rebuild the vendored `sm_120` package first, then rerun
+`packaging/install-local.sh`. Keep the vendored build when an AUR helper offers a
+generic `python-pywhispercpp-cuda` update.
 
 If you dictate into Electron apps (Termius, VS Code, Discord), also set up `ydotool` —
 `wtype` cannot type into them. See [Text injection](#text-injection).

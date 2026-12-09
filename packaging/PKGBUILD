@@ -1,6 +1,6 @@
 # Local-only package: source=() builds directly from this repository's parent directory.
 pkgname=waylandbettervoice
-pkgver=1.4.2
+pkgver=1.4.3
 pkgrel=1
 pkgdesc="Local Wayland voice dictation and meeting transcription"
 arch=('any')
@@ -12,7 +12,7 @@ depends=(
   'python-pywhispercpp'
   'wtype'
   'wl-clipboard'
-  'pipewire'
+  'pipewire-audio'
   'libpulse'
   'libnotify'
 )

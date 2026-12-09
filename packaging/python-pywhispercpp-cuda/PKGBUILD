@@ -1,8 +1,8 @@
 # Maintainer: WaylandBetterVoice
 
 pkgname=python-pywhispercpp-cuda
-pkgver=1.4.0
-pkgrel=12
+pkgver=1.5.2
+pkgrel=1
 pkgdesc="Python bindings for whisper.cpp with CUDA support (NVIDIA GPU)"
 arch=('x86_64')
 url="https://github.com/Absadiki/pywhispercpp"
@@ -35,12 +35,14 @@ optdepends=(
 )
 provides=("python-pywhispercpp=${pkgver}")
 conflicts=('python-pywhispercpp' 'python-pywhispercpp-cpu' 'python-pywhispercpp-rocm')
-source=("git+https://github.com/Absadiki/pywhispercpp.git#commit=4ab96165f84e8eb579077dfc3d0476fa5606affe")
+source=("git+https://github.com/Absadiki/pywhispercpp.git#commit=41dea836b0d318318e472fa55f0b30cddc2793f8")
 sha256sums=('SKIP')
 
 prepare() {
   cd "$srcdir/pywhispercpp"
   git submodule update --init --recursive
+  # Arch supplies native CMake/Ninja; wheel repair is only used on Windows.
+  sed -i '/^    "ninja",$/d; /^    "cmake>=3.12",$/d; /^    "repairwheel",$/d' pyproject.toml
 }
 
 build() {
@@ -48,6 +50,8 @@ build() {
   # Set CUDA environment variables for GPU acceleration
   export GGML_CUDA=ON
   export PYTHONNOUSERSITE=1
+  # prepare() changes build metadata, not the pinned release version.
+  export SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PYWHISPERCPP="$pkgver"
   export PATH="/opt/cuda/bin:$PATH"
   export CUDACXX="${CUDACXX:-/opt/cuda/bin/nvcc}"
 
@@ -66,7 +70,6 @@ package() {
   local _python_version
   _python_version=$(python -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
   local _site_packages="$pkgdir/usr/lib/python$_python_version/site-packages"
-  local _libs_dir="$_site_packages/pywhispercpp.libs"
 
   # Use the system NVIDIA driver, never a wheel-bundled libcuda.
   find "$_site_packages" -name 'libcuda*.so*' \( -type f -o -type l \) ! -name 'libcudart*' -delete
@@ -77,15 +80,15 @@ package() {
     return 1
   }
 
-  local _elfs=("${_binary_sos[@]}")
-  if [[ -d "$_libs_dir" ]]; then
-    while IFS= read -r -d '' f; do
-      _elfs+=("$f")
-    done < <(find "$_libs_dir" -type f \( -name '*.so' -o -name '*.so.*' \) -print0)
-  fi
+  local _elfs=()
+  while IFS= read -r -d '' f; do
+    _elfs+=("$f")
+  done < <(find "$_site_packages" -type f \( -name '*.so' -o -name '*.so.*' \) -print0)
 
   local f needed needed_list
   for f in "${_elfs[@]}"; do
+    # Resolve packaged siblings, never libraries from the disposable build tree.
+    patchelf --set-rpath '$ORIGIN:$ORIGIN/pywhispercpp.libs' "$f" || return 1
     if ! needed_list=$(patchelf --print-needed "$f"); then
       error "cannot inspect ELF dependencies: $f"
       return 1
