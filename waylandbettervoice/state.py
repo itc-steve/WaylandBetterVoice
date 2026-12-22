@@ -29,6 +29,7 @@ _DEFAULT_STATE: dict[str, Any] = {
 _lock = threading.Lock()
 _state: dict[str, Any] = dict(_DEFAULT_STATE)
 _last_level_write = 0.0
+_write_failed = False
 _LEVEL_MIN_INTERVAL = 0.1  # 10 Hz
 # ponytail: global lock + in-process state; multi-writer only if second process appears
 
@@ -40,7 +41,7 @@ def get_state() -> dict:
 
 def write_state(path: Path | None = None, **fields: Any) -> dict:
     """Merge fields into state and atomically write. Level-only updates ≤10 Hz."""
-    global _last_level_write
+    global _last_level_write, _write_failed
     out = path or STATE_PATH
     with _lock:
         # throttle pure level-only updates
@@ -65,9 +66,16 @@ def write_state(path: Path | None = None, **fields: Any) -> dict:
         if isinstance(snapshot.get("meeting"), dict):
             snapshot["meeting"] = dict(snapshot["meeting"])
 
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(snapshot, f, separators=(",", ":"))
-        os.replace(tmp, out)
+        # IPC reads memory. A failed runtime-file mirror must not kill the decoder.
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_suffix(".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(snapshot, f, separators=(",", ":"))
+            os.replace(tmp, out)
+            _write_failed = False
+        except OSError as exc:
+            if not _write_failed:
+                log.warning("Cannot update runtime state file (%s); retrying", exc.strerror)
+            _write_failed = True
         return snapshot

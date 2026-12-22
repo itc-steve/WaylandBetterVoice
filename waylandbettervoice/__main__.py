@@ -131,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         default="toggle",
         choices=["toggle", "start", "stop", "cancel"],
+        help="toggle starts a draft or stops and inserts it at current focus; cancel discards it",
     )
 
     p_meeting = sub.add_parser("meeting", help="control meeting recorder")
@@ -143,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_status = sub.add_parser("status", help="show daemon status")
     p_status.add_argument("--json", action="store_true", help="raw JSON")
+    p_status.add_argument("--ribbon", action="store_true", help="include up to 8192 draft characters with --json")
 
     p_inject = sub.add_parser("inject", help="select text injection mode")
     p_inject.add_argument("method", choices=["wtype", "ydotool", "clipboard"])
@@ -177,16 +179,20 @@ def main(argv: list[str] | None = None) -> int:
         return _client(f"meeting.{args.action}")
 
     if args.command == "status":
+        if args.ribbon and not args.json:
+            p_status.error("--ribbon requires --json")
         try:
-            resp = ipc.send("status")
-        except ConnectionError as e:
-            print(str(e), file=sys.stderr)
+            resp = ipc.send("status", {"ribbon": True}) if args.ribbon else ipc.send("status")
+        except (ConnectionError, TimeoutError) as e:
+            print("status failed" if args.ribbon else str(e), file=sys.stderr)
             return 1
         if not resp.get("ok", False):
-            print(resp.get("error") or "status failed", file=sys.stderr)
+            print("status failed" if args.ribbon else resp.get("error") or "status failed", file=sys.stderr)
             return 1
         data = resp.get("data") or {}
-        if args.json:
+        if args.ribbon:
+            print(json.dumps(ipc.ribbon_status(data), ensure_ascii=False, separators=(",", ":")))
+        elif args.json:
             print(json.dumps(data, indent=2))
         else:
             mode = data.get("mode", "?")

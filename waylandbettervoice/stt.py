@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from pywhispercpp.model import Model
 
-from waylandbettervoice.config import LOG_PATH, MODEL_DIR
+from waylandbettervoice.config import LOG_PATH, MODEL_DIR, VOCABULARY_PATH
 from waylandbettervoice.models import short_name_for
 
 log = logging.getLogger("wbv.stt")
@@ -100,7 +100,25 @@ def unload_model() -> bool:
         return True
 
 
-def transcribe(pcm_int16_bytes: bytes) -> str:
+def _vocabulary_prompt() -> str:
+    """Read preferred spellings at each pause so edits need no daemon restart."""
+    try:
+        if not VOCABULARY_PATH.is_file():
+            return ""
+        with VOCABULARY_PATH.open(encoding="utf-8-sig") as f:
+            text = f.read(4097)
+    except (OSError, UnicodeError):
+        log.warning("Cannot read vocabulary.txt as UTF-8; dictating without vocabulary")
+        return ""
+    if len(text) > 4096 or "\0" in text:
+        log.warning("Ignoring vocabulary.txt: exceeds 4096 characters or contains NUL")
+        return ""
+    lines = (line.strip() for line in text.splitlines())
+    terms = dict.fromkeys(line for line in lines if line and not line.startswith("#"))
+    return ", ".join(terms) + "." if terms else ""
+
+
+def transcribe(pcm_int16_bytes: bytes, *, dictation: bool = False) -> str:
     """Convert int16 PCM → float32 [-1,1], run model.transcribe, join segment text.
 
     Serialized: concurrent calls queue instead of crashing the daemon.
@@ -112,11 +130,13 @@ def transcribe(pcm_int16_bytes: bytes) -> str:
         return ""
     # ponytail: whole-utterance buffer in RAM; stream/VAD if dictation_max_seconds grows huge
     audio = np.frombuffer(pcm_int16_bytes[:n], dtype=np.int16).astype(np.float32) / 32768.0
+    prompt = _vocabulary_prompt() if dictation else ""
     with _model_lock:
         model = _model
         if model is None:
             return ""
-        segments = model.transcribe(audio)
+        # pywhispercpp keeps overrides between calls; explicitly clear them for meetings.
+        segments = model.transcribe(audio, initial_prompt=prompt)
         del model
     parts = []
     for seg in segments or []:

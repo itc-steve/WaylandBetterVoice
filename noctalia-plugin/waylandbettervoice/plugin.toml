@@ -1,7 +1,7 @@
 id = "itc-steve/waylandbettervoice"
 name = "WaylandBetterVoice"
-version = "2.0.0"
-plugin_api = 30
+version = "2.3.0"
+plugin_api = 52
 author = "itc-steve"
 license = "MIT"
 icon = "microphone"
@@ -9,10 +9,71 @@ description = "Offline dictation and meeting controls for the wbv daemon."
 dependencies = ["wbv"]
 
 [[setting]]
+key = "left_click"
+type = "select"
+label_key = "settings.left_click"
+default = "meeting"
+options = [
+  { value = "meeting", label_key = "settings.meeting" },
+  { value = "dictate", label_key = "settings.dictate" },
+  { value = "controls", label_key = "settings.controls" },
+]
+
+[[setting]]
 key = "show_indicator"
 type = "bool"
 label_key = "settings.show_indicator"
 default = true
+
+[[setting]]
+key = "show_preview"
+type = "bool"
+label_key = "settings.show_preview"
+description_key = "settings.privacy"
+default = true
+
+[[setting]]
+key = "scroll_accent"
+type = "color"
+label_key = "settings.scroll_accent"
+description_key = "settings.scroll_hint"
+default = "#64d9ff"
+
+[[setting]]
+key = "monitor"
+type = "string"
+label_key = "settings.monitor"
+description_key = "settings.connector"
+default = ""
+
+[[setting]]
+key = "placement"
+type = "select"
+label_key = "settings.placement"
+default = "center"
+options = [
+  { value = "left", label_key = "settings.left" },
+  { value = "center", label_key = "settings.center" },
+  { value = "right", label_key = "settings.right" },
+]
+
+[[setting]]
+key = "edge"
+type = "select"
+label_key = "settings.edge"
+default = "top"
+options = [
+  { value = "top", label_key = "settings.top" },
+  { value = "bottom", label_key = "settings.bottom" },
+]
+
+[[setting]]
+key = "gap"
+type = "int"
+label_key = "settings.gap"
+min = 0
+max = 200
+default = 12
 
 [[widget]]
 id = "mic"
@@ -31,14 +92,12 @@ width = 560
 height = 440
 placement = "attached"
 
-[[panel]]
+[[layer]]
 id = "indicator"
 entry = "indicator.luau"
-width = 240
-height = 56
-position = "top_center"
-open_near_click = false
 layer = "overlay"
-keyboard_focus = "none"
-dismiss_on_outside_click = false
-persistent = true
+output = "focused"
+anchors = ["top"]
+exclusive_zone = 0
+keyboard = "none"
+click_through = true

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="536" height="112" viewBox="0 0 536 112" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#0c2a3d"/><stop offset=".48" stop-color="#071e2e"/><stop offset="1" stop-color="#04111d"/>
+    </linearGradient>
+    <linearGradient id="beam">
+      <stop stop-color="#229eea" stop-opacity="0"/><stop offset=".35" stop-color="#58d4ff"/><stop offset="1" stop-color="#2282d7" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g fill="none">
+    <path d="M56 8H181L192 2H285L296 8H513L534 29V84L512 104H351L342 110H255L245 104H56Z" fill="url(#glass)" fill-opacity=".96" stroke="#4186a6"/>
+    <path d="M56 8H181L192 2H244 M505 104H512L534 84V73" stroke="#76dcff" stroke-width="1.6"/>
+    <path d="M103 104H245L255 110H299 M492 10h4m2 0h4m2 0h4" stroke="#ffab4d" stroke-width="1.7"/>
+    <path d="M513 19L528 34V79L514 93 M124 101H184 M444 101H496" stroke="#32637a" stroke-dasharray="1 3"/>
+    <path d="M521 51h4m-4 5h4m-4 5h4" stroke="#76dcff" stroke-width="1.5"/>
+    <path d="M0 56H168" stroke="url(#beam)" stroke-width="2"/>
+  </g>
+</svg>

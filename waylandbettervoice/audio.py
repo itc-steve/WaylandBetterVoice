@@ -241,6 +241,12 @@ class Endpointer:
             return self._feed_idle(rms, chunk)
         return self._feed_speech(rms, chunk)
 
+    def preview(self) -> bytes:
+        """Snapshot speech for a provisional decode without disturbing endpointing."""
+        if not self._in_speech or self._silence_count or len(self._buf) < self._min_bytes:
+            return b""
+        return bytes(self._buf)
+
     def flush(self) -> list[bytes]:
         """Force-end in-progress utterance (if long enough). Resets state."""
         out: list[bytes] = []

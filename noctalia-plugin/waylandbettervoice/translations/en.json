@@ -1,3 +1,21 @@
 {
-  "settings.show_indicator": "Show recording orb and meeting timer"
+  "settings.left_click": "Left-click action on the bar waveform",
+  "settings.meeting": "Start / end meeting",
+  "settings.dictate": "Toggle dictation",
+  "settings.controls": "Open controls",
+  "settings.show_indicator": "Show voice ribbon and meeting timer",
+  "settings.show_preview": "Show live dictation text",
+  "settings.privacy": "Others can see captions during screen sharing. Turn off for status only.",
+  "settings.scroll_accent": "Arc Core scroll accent",
+  "settings.scroll_hint": "Colors the scroll handle and Latest chevrons. Scroll up to review, or click Latest to follow new words.",
+  "settings.monitor": "Monitor connector",
+  "settings.connector": "For example DP-1. Leave blank to pin to the focused monitor at start. No fallback if disconnected.",
+  "settings.placement": "Ribbon and text alignment",
+  "settings.left": "Left",
+  "settings.center": "Center",
+  "settings.right": "Right",
+  "settings.edge": "Bar position",
+  "settings.top": "Below top bar",
+  "settings.bottom": "Above bottom bar",
+  "settings.gap": "Extra distance from bar (logical pixels)"
 }

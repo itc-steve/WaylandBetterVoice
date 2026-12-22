@@ -1,9 +1,15 @@
 # WaylandBetterVoice — Noctalia v5 plugin
 
-Requires Noctalia v5 with plugin API **30+** (v5.0.1+, targeted v5.2.1), `wbv` on
-Noctalia's PATH and the independently managed WBV daemon. No Quickshell/QML dependency.
-The v4 plugin was removed from this repository; git history and existing backups retain it.
-The Python app, CLI, offline models and niri keybinds are unchanged.
+Plugin **2.3.0** ships with **WaylandBetterVoice 2.0.0**. It requires Noctalia plugin
+API **52+** (tested on **v5.8.0**), `wbv` on Noctalia's PATH and the matching WBV
+daemon. **Live text is visible by default**; turn off *Show live dictation text*
+before sharing your screen.
+
+**Upgrade the CLI, daemon and plugin together.** Stop old recordings before updating,
+then restart the WBV daemon before using the key binding. If status lacks a string
+`preview`, the plugin blocks dictation toggles, warns about legacy typing and still
+allows Discard and End meeting. An old daemon may still type on every pause through
+external shortcuts; the plugin cannot intercept those.
 
 ## Install from repository
 
@@ -41,10 +47,18 @@ not place a widget. Luau edits hot reload; manifest edits require config reload.
 
 | Entry | Purpose |
 |---|---|
-| `itc-steve/waylandbettervoice:mic` | Bar widget. Left-click dictation toggle; right/middle-click controls. Orb/status label, meeting dot/timer. |
-| `itc-steve/waylandbettervoice:panel` | Dictation/cancel, meeting toggle, model load/unload, typing method. Dictation toggle closes panel to return focus to app. |
-| `itc-steve/waylandbettervoice:status` | Service polling `wbv status --json`, publishing only presentation fields and opening/closing recording indicator. |
-| `itc-steve/waylandbettervoice:indicator` | Persistent, non-focus floating panel: pulsing recording orb or calm meeting dot/timer. |
+| `itc-steve/waylandbettervoice:mic` | Hover for status and the left-click action. Left-click starts or ends a meeting by default; right/middle-click opens controls. |
+| `itc-steve/waylandbettervoice:panel` | Start, Finish & paste, Paste draft, Discard, meeting, model and text delivery controls. Dictation toggle closes controls first. |
+| `itc-steve/waylandbettervoice:status` | Only entry polling `wbv status --json`; adds `--ribbon` when live captions are enabled. Shares display data in memory. |
+| `itc-steve/waylandbettervoice:indicator` | Arc Core overlay with scrollable live captions and a non-interactive meeting timer. Never takes keyboard focus. |
+
+With the WBV niri bindings, **Super+Space** starts a draft. Pauses can update or
+correct the preview but never type. Focus the destination and press **Super+Space**
+again to finish and deliver the draft once using the selected method. The ribbon's
+monitor does not select the destination. Keep the destination focused while finishing.
+If the time limit or a failure leaves a *Draft ready*, check the destination before
+pasting, or choose **Discard**. **Super+Alt+Space** toggles meeting capture.
+The plugin does not install or inspect shortcuts.
 
 Open controls directly:
 
@@ -60,20 +74,45 @@ requests do not overlap; missing executable/daemon, failed or truncated status, 
 JSON and invalid mode become offline until a later successful poll. No automatic model
 load/download, daemon start/stop, transcript file reads or network requests.
 
-## Surface limits
+## Reviewing a draft
 
-The indicator is a 240×56 logical-pixel host-sized panel, `top_center`, `overlay`,
-`persistent = true`, `keyboard_focus = "none"`. Noctalia owns output selection,
-position and styling. The service uses idempotent `panel-open`/`panel-close` IPC because
-the documented in-process API only exposes toggle. Disable the floating indicator in
-plugin settings if screen sharing; bar status remains. Disabling/uninstalling the
-plugin closes indicator but **does not stop WBV or recording**.
+The reactor stays at 112 × 112 logical pixels. Once a line overflows, the glass behind
+the text expands within the same footprint. Scroll over the text or drag the handle
+to read earlier paragraphs. New speech won't force you back to the bottom. Scroll to
+the end or click **Latest** to resume following. **Arc Core scroll accent** changes
+the handle and the double chevron beside Latest. Noctalia still handles dragging.
 
-Mic level/status refresh at 1 Hz; floating orb pulse uses coalesced frame ticks.
-Meeting pill is static except for timer updates. Old QML shader/three-orb composition,
-arbitrary top margin/orb scale, automatic copies on every monitor, transcript preview/
-copy and live niri keybind scraping are not carried over. Panel shows documented default
-binds, not a scan of personal config. This plugin displays no dictated text/meeting paths.
+The compact ribbon is click-through. While expanded, the whole overlay rectangle
+receives pointer events, including over the reactor. Keyboard focus stays with your
+application; scrolling never delivers a draft. Turn off live text for status only.
+
+## Ribbon settings and limits
+
+Choose **Ribbon settings** in controls, or the gear under **Settings → Plugins →
+WaylandBetterVoice**. Settings reload the plugin; set the monitor before recording.
+
+| Key | Default | Behavior |
+|---|---|---|
+| `left_click` | `meeting` | Left-click the bar waveform to start or end a meeting, toggle dictation (`dictate`), or open controls (`controls`). Meeting clicks leave dictation drafts untouched and vice versa. |
+| `show_indicator` | true | Hide the entire ribbon when off. The bar and controls still work. |
+| `show_preview` | true | Turn off for status only. The bar and controls never show dictated words. |
+| `scroll_accent` | `#64d9ff` | Color of the scroll handle and Latest chevrons. |
+| `monitor` | blank | Pin the focused output when the service first observes a session. For a fixed screen use the exact connector, e.g. `DP-1`. A missing connector gets no fallback. `all` and `focused` are reserved, not connector names. |
+| `placement` | `center` | `left`, `center` or `right` anchors the ribbon and aligns its contents. |
+| `edge` | `top` | Below the top bar or, with `bottom`, above the bottom bar. |
+| `gap` | 12 | Extra logical pixels from that edge (0–200). Zone 0 respects reserved space without reserving more; add the bar height here if your bar floats without reserving space. |
+
+The service checks status every second, or every 350 ms during dictation and
+finishing. Local frame ticks animate the sampled level without spawning more
+processes. `--ribbon` returns only display fields, including up to 8,192 Unicode
+code points of `preview`. A leading `…` marks older text that has left the scrollback
+window. The draft itself is not truncated. The display preserves paragraph breaks;
+delivery still flattens whitespace for safe typing. An older CLI or daemon with
+preview support falls back to at most 160 characters until upgraded and restarted.
+Provisional words can change. Disabling captions clears the plugin preview; idle,
+error, offline and meeting states also clear it. Noctalia can time out a command
+after 60 seconds even if the daemon is still working. Hiding the ribbon or disabling
+the plugin **does not stop recording or discard a draft**.
 
 ## Verify safely
 
@@ -88,10 +127,8 @@ and focus/injection tests require user consent and speech; offline checks do not
 microphone capture, GPU transcription or typing into real apps. `wbv status --json`
 contains private text: do not paste unredacted output into bug reports.
 
-Official references: [development](https://docs.noctalia.dev/noctalia/plugins/development/),
-[manifest](https://docs.noctalia.dev/noctalia/plugins/development/manifest/),
-[entries](https://docs.noctalia.dev/noctalia/plugins/development/entries/),
-[UI](https://docs.noctalia.dev/noctalia/plugins/development/declarative-ui/),
-[runtime](https://docs.noctalia.dev/noctalia/plugins/development/runtime-api/),
-[API levels](https://docs.noctalia.dev/noctalia/plugins/development/plugin-api/),
-[workflow](https://docs.noctalia.dev/noctalia/plugins/development/workflow/).
+Official Noctalia v5.8.0 references:
+[manifest](https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/manifest/),
+[entries](https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/entries/),
+[UI](https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/declarative-ui/),
+[runtime](https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/runtime-api/).

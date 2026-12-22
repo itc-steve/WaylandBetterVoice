@@ -16,6 +16,20 @@ log = logging.getLogger("wbv.ipc")
 Handler = Callable[[dict], dict]
 
 
+def ribbon_status(data: dict) -> dict:
+    """Allow only overlay fields, including when polling an older daemon."""
+    fields = ("mode", "level", "model_loaded", "inject_method", "preview")
+    result = {key: data[key] for key in fields if key in data}
+    model = data.get("model")
+    if isinstance(model, str):
+        result["model"] = model.rsplit("/", 1)[-1]
+    if data.get("error"):
+        result["error"] = "Check WBV status."
+    if meeting := data.get("meeting"):
+        result["meeting"] = {"elapsed": meeting.get("elapsed", 0)}
+    return result
+
+
 class Server:
     """Threaded AF_UNIX server. dispatch: cmd -> callable(args) -> data dict."""
 

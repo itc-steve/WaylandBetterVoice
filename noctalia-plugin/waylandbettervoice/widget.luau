@@ -1,15 +1,31 @@
 local wbv = require("./wbv.luau")
-noctalia.setUpdateInterval(1000)
+
+local function leftAction(mode)
+    local choice = noctalia.getConfig("left_click")
+    local idle = mode == "idle" or mode == "error"
+    if choice == "controls" then return "Open controls", "controls" end
+    -- A stale status must not turn an End click into a new recording.
+    if choice == "meeting" then
+        if idle then return "Start meeting", "meeting", "start" end
+        if mode == "meeting" then return "End meeting", "meeting", "stop" end
+    elseif choice == "dictate" then
+        if idle then return "Start dictation", "dictate", "start" end
+        if wbv.draft(mode) then return mode == "ready" and "Deliver draft" or "Finish dictation", "dictate", "stop" end
+    end
+end
 
 function update()
     local status = wbv.status()
-    barWidget.render(ui.row({gap = 6, align = "center"}, {
-        ui.glyph({name = "microphone", color = wbv.color(status)}),
-        wbv.indicator(status, 12),
-    }))
+    local hint = leftAction(status.mode)
+    local tooltip = wbv.label(status) .. (hint and " · Left-click: " .. hint or "")
+    barWidget.render(wbv.wave(status, 0, tooltip))
 end
 noctalia.state.watch("status", update)
 
-function onClick() wbv.command("dictate", "toggle") end
+function onClick()
+    local _, command, action = leftAction(wbv.status().mode)
+    if command == "controls" then noctalia.togglePanel(wbv.panelId)
+    elseif command then wbv.command(command, action) end
+end
 function onRightClick() noctalia.togglePanel(wbv.panelId) end
 function onMiddleClick() noctalia.togglePanel(wbv.panelId) end

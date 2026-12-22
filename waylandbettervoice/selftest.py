@@ -66,6 +66,14 @@ def test_state_atomic() -> None:
         data2 = json.loads(path.read_text(encoding="utf-8"))
         assert 0.0 <= data2["level"] <= 1.0
         assert data2["mode"] == "idle"
+
+        from unittest.mock import patch
+        with patch.object(st.os, "replace", side_effect=OSError(28, "test full disk")), patch.object(st.log, "warning") as warn:
+            st.write_state(path=path, mode="finishing")
+            st.write_state(path=path, mode="ready")
+            assert st.get_state()["mode"] == "ready" and warn.call_count == 1
+        st.write_state(path=path, mode="idle")
+        assert not path.with_suffix(".tmp").exists() and not st._write_failed
     print("  state atomic: ok")
 
 
@@ -416,6 +424,7 @@ def test_xdg_path_resolution() -> None:
             assert cfg.DATA_DIR == data / "waylandbettervoice"
             assert cfg.MODEL_DIR == data / "waylandbettervoice" / "models"
             assert cfg.CONFIG_PATH == conf / "waylandbettervoice" / "config.json"
+            assert cfg.VOCABULARY_PATH == conf / "waylandbettervoice" / "vocabulary.txt"
             assert cfg.RUNTIME_DIR == run / "waylandbettervoice"
             assert cfg.SOCKET_PATH == run / "waylandbettervoice" / "wbv.sock"
             assert cfg.LOG_PATH == data / "waylandbettervoice" / "wbv.log"
@@ -570,7 +579,7 @@ def test_injection_never_types_control_keys() -> None:
                     assert run.call_args_list[0].kwargs["input"] == expected.encode()
                 else:
                     argv = run.call_args.args[0]
-                    assert argv[-2:] == ["--", expected], (method, repr(text), argv)
+                    assert run.call_args.kwargs["input"] == expected.encode()
                     if method == "ydotool":
                         assert "--escape=0" in argv, "ydotool must not decode literal \\n as Enter"
                         assert "--key-delay=1" in argv and "--key-hold=1" in argv
@@ -588,7 +597,8 @@ def test_injection_never_types_control_keys() -> None:
         inject.subprocess, "run"
     ) as run:
         inject.type_text("Café — it's fine.", trailing_space=False, method="wtype")
-    assert run.call_args.args[0] == ["wtype", "--", "Café — it's fine."]
+    assert run.call_args.args[0] == ["wtype", "-"]
+    assert run.call_args.kwargs["input"] == "Café — it's fine.".encode()
 
     for method in ("wtype", "ydotool"):
         for failure in (subprocess.CalledProcessError(1, method), subprocess.TimeoutExpired(method, 30), OSError()):
@@ -653,6 +663,36 @@ def test_inject_mode_command_persists_and_reloads() -> None:
     print("  inject mode command: ok")
 
 
+def test_dictation_vocabulary() -> None:
+    """Edits apply at the next pause; meetings never inherit a dictation prompt."""
+    from unittest.mock import patch
+    from waylandbettervoice import meeting, stt
+
+    pcm = _fake_chunk(0.05)
+    with tempfile.TemporaryDirectory() as td, patch.object(
+        stt, "VOCABULARY_PATH", Path(td) / "vocabulary.txt"
+    ), patch.object(stt, "_model") as model, patch.object(stt.log, "warning") as warning:
+        model.transcribe.return_value = []
+        path = stt.VOCABULARY_PATH
+        stt.transcribe(pcm, dictation=True)
+        path.write_text("\ufeff # Tools\n niri \n\nC#\nniri\nCafé Linux\n", encoding="utf-8")
+        stt.transcribe(pcm, dictation=True)
+        meeting._transcribe(pcm)
+        path.write_text("PipeWire\n", encoding="utf-8")
+        stt.transcribe(pcm, dictation=True)
+        path.unlink()
+        stt.transcribe(pcm, dictation=True)
+        assert [c.kwargs["initial_prompt"] for c in model.transcribe.call_args_list] == [
+            "", "niri, C#, Café Linux.", "", "PipeWire.", ""
+        ]
+        warning.assert_not_called()
+        for data in (b"\n# empty", b"\xff", b"a\0b", b"a" * 4097):
+            path.write_bytes(data)
+            assert stt._vocabulary_prompt() == ""
+        assert warning.call_count == 3
+    print("  dictation vocabulary: ok")
+
+
 def test_stt_unload_waits_for_transcription() -> None:
     """Unload waits for active inference, then drops the model's final reference."""
     import weakref
@@ -665,7 +705,8 @@ def test_stt_unload_waits_for_transcription() -> None:
         text = "hello"
 
     class FakeModel:
-        def transcribe(self, _audio):
+        def transcribe(self, _audio, *, initial_prompt):
+            assert initial_prompt == ""
             started.set()
             assert release.wait(2)
             return [Segment()]
@@ -816,17 +857,19 @@ def test_capture_eof_sets_persistent_error() -> None:
     capture = EndedCapture()
     original_config = daemon._config
     daemon._capture = capture
-    daemon._endpointer = object()
+    daemon._endpointer = daemon.audio.Endpointer()
     daemon._config = {"listen_max_minutes": 0, "notify_on_error": False}
     daemon._listening.set()
     try:
-        with patch.object(daemon.time, "sleep"), patch.object(daemon.state, "write_state") as write_state:
-            daemon._capture_loop()
+        with patch.object(daemon.time, "sleep"), patch.object(daemon.state, "write_state") as write_state, patch.object(
+            daemon.threading, "Thread"
+        ) as thread:
+            daemon._capture_loop(capture, daemon._endpointer)
+            work = thread.call_args.kwargs
+            work["target"](*work["args"])
         assert capture.stopped is True
         assert daemon._listening.is_set() is False
-        write_state.assert_called_once_with(
-            mode="error", error="capture stream ended unexpectedly", level=0.0
-        )
+        write_state.assert_called_with(mode="error", error="capture stream ended unexpectedly", level=0.0)
     finally:
         daemon._capture = None
         daemon._endpointer = None
@@ -843,7 +886,8 @@ def test_dictate_cancel_drops_active_transcription() -> None:
     started = threading.Event()
     release = threading.Event()
 
-    def transcribe(_pcm):
+    def transcribe(_pcm, *, dictation):
+        assert dictation is True
         started.set()
         assert release.wait(2)
         return "must not type"
@@ -866,6 +910,207 @@ def test_dictate_cancel_drops_active_transcription() -> None:
     type_text.assert_not_called()
     assert daemon._pending_count() == 0
     print("  dictate cancel active transcription: ok")
+
+
+def test_ribbon_status() -> None:
+    import io
+    from contextlib import redirect_stdout
+    from unittest.mock import patch
+    from waylandbettervoice import __main__ as cli, daemon as d
+
+    with patch.object(d.stt, "transcribe", return_value="First.\n\nUm, next."):
+        text, display = d._decode_caption(b"")
+        assert " ".join(display.split()) == text == "First. Um, next."
+    data = {"mode": "ready", "last_text": "private", "model": "/private/model.bin",
+            "error": "/private/error", "meeting": {"file": "/private/file", "elapsed": 8}}
+    with patch.object(d.state, "get_state", side_effect=data.copy), patch.object(d, "_ribbon", "語\n\n🎙"):
+        ribbon = d.cmd_status({"ribbon": True})
+        assert "private" not in json.dumps(ribbon)
+        assert ribbon["preview"] == "語\n\n🎙" and ribbon["meeting"] == {"elapsed": 8}
+        for mode in ("idle", "error", "meeting"):
+            data["mode"] = mode
+            assert d.cmd_status({"ribbon": True})["preview"] == ""
+    data.update(mode="ready", preview=ribbon["preview"])
+    with patch.object(cli.ipc, "send", return_value={"ok": True, "data": data}) as send:
+        with redirect_stdout(io.StringIO()) as out:
+            assert cli.main(["status", "--json", "--ribbon"]) == 0
+        send.assert_called_once_with("status", {"ribbon": True})
+        assert out.getvalue() == json.dumps(ribbon, ensure_ascii=False, separators=(",", ":")) + "\n"
+        with redirect_stdout(io.StringIO()) as out:
+            assert cli.main(["status", "--json"]) == 0
+        send.assert_called_with("status")
+        assert json.loads(out.getvalue()) == data
+    print("  ribbon IPC privacy and JSON: ok")
+
+
+def test_dictation_draft() -> None:
+    """Drive the real capture, worker, IPC status and toggle flow with synthetic frames."""
+    import itertools
+    import queue
+    from unittest.mock import patch
+    from waylandbettervoice import daemon as d
+
+    frames = queue.Queue()
+    speech, silence = _fake_chunk(0.05), _fake_chunk(0)
+    worker = threading.Thread(target=d._worker_loop, daemon=True)
+    with (
+        tempfile.TemporaryDirectory() as td,
+        patch.object(d.state, "STATE_PATH", Path(td) / "state.json"),
+        patch.object(d.state, "_state", dict(d.state._DEFAULT_STATE)),
+        patch.object(d, "_config", {"notify_on_error": False}),
+        patch.dict(os.environ, {"NIRI_SOCKET": "test"}),
+        patch.object(d, "_focused_window", return_value=5) as focus,
+        patch.object(d.audio, "Capture") as capture,
+        patch.object(d.stt, "is_model_loaded", return_value=True),
+        patch.object(d.stt, "transcribe") as decode,
+        patch.object(d.inject, "shortcut_held", return_value=False) as keys,
+        patch.object(d.inject, "type_text") as deliver,
+    ):
+        capture.return_value.read_chunk.side_effect = lambda: frames.get(timeout=3)
+        capture.return_value.stop.side_effect = lambda: frames.put(b"")
+        worker.start()
+
+        def wait_caption(text):
+            with d._drained:
+                assert d._drained.wait_for(lambda: d.cmd_status()["preview"] == text, timeout=2), d.cmd_status()
+
+        def ribbon():
+            return d.cmd_status({"ribbon": True})["preview"]
+
+        try:
+            decode.side_effect = ["Um, provisional", "Um, First .", "Second!"]
+            with patch.object(d, "_PREVIEW_INTERVAL", 0):
+                assert d.dictate_toggle()["mode"] == "listening"
+                for _ in range(20):
+                    frames.put(speech)
+                wait_caption("provisional")
+                for _ in range(40):
+                    frames.put(silence)
+                wait_caption("First.")
+                assert ribbon() == "First."
+            assert "First" not in d.state.STATE_PATH.read_text()
+            deliver.assert_not_called()
+            focus.assert_not_called()  # no target is captured at start or pause
+            for _ in range(20):
+                frames.put(speech)
+            deadline = time.monotonic() + 2
+            while not d._endpointer.preview() and time.monotonic() < deadline:
+                time.sleep(0.005)
+            def check_target():
+                assert not d._listening.is_set() and d.cmd_status()["mode"] == "finishing"
+                return 5
+
+            during_delivery = []
+
+            def duplicate_toggle(*args, **kwargs):
+                thread = threading.Thread(target=lambda: during_delivery.append(d.dictate_toggle()))
+                thread.start()
+                thread.join(1)
+
+            focus.side_effect = check_target
+            keys.side_effect = itertools.chain([True, False, True], itertools.repeat(False))
+            deliver.side_effect = duplicate_toggle
+            assert d.dictate_toggle()["mode"] == "idle"  # flush the final phrase
+            assert during_delivery == [{"mode": "finishing"}]
+            assert keys.call_count >= 5  # a brief release followed by a re-press must not type
+            keys.side_effect = None
+            deliver.assert_called_once_with("First. Second!", trailing_space=True, method="wtype")
+            deliver.side_effect = None
+            assert d.cmd_status()["preview"] == ribbon() == "" and not d._draft
+            assert focus.call_count == 2
+            assert d.dictate_stop()["mode"] == "idle" and deliver.call_count == 1
+
+            deliver.reset_mock()
+            decode.side_effect = None
+            decode.return_value = "語" * 8190 + "\n\n🎙🎙"
+            d._config["listen_max_minutes"] = 0.003
+            assert d.dictate_start()["mode"] == "listening"
+            with d._drained:
+                d._enqueue_utterance(speech, source=object())  # stale reader from an earlier session
+                assert d._pending_count() == 0
+                d._enqueue_utterance(speech)
+            wait_caption("…" + "語" * 156 + " 🎙🎙")
+            assert ribbon() == "…" + decode.return_value[-8191:]
+            deadline = time.monotonic() + 2
+            while d.cmd_status()["mode"] != "ready" and time.monotonic() < deadline:
+                time.sleep(0.005)  # the cap must work even with no more incoming frames
+            assert d.cmd_status()["mode"] == "ready" and not d._listening.is_set()
+            assert ribbon() == "…" + decode.return_value[-8191:]
+            d._config["listen_max_minutes"] = 0
+            assert not d.meeting_start()["ok"] and not d.dictate_start()["ok"]
+            d._config["inject_method"] = "ydotool"
+            keys.side_effect = PermissionError()
+            assert not d.dictate_toggle()["ok"] and d.cmd_status()["mode"] == "ready"
+            keys.side_effect = None
+            keys.return_value = True
+            with patch.object(d.time, "monotonic", side_effect=[0, 4]):
+                assert not d.dictate_toggle()["ok"] and d.cmd_status()["mode"] == "ready"
+            deliver.assert_not_called()
+            keys.return_value = False
+            focus.side_effect = [5, 6]
+            assert not d.dictate_toggle()["ok"]  # focus changed during the decode
+            deliver.assert_not_called()
+            focus.side_effect = None
+            deliver.side_effect = RuntimeError("both methods failed")
+            assert not d.dictate_toggle()["ok"] and d.cmd_status()["mode"] == "ready"
+            deliver.side_effect = None
+            assert d.dictate_toggle()["mode"] == "idle"
+            assert deliver.call_args.args[0] == "語" * 8190 + " 🎙🎙"
+            assert not ribbon()
+
+            deliver.reset_mock()
+            holding = threading.Event()
+            keys.side_effect = lambda: holding.set() or True
+            d.dictate_start()
+            decode.return_value = "語" * 160
+            d._enqueue_utterance(speech)
+            wait_caption(decode.return_value)
+            for partial in ("temporary", "replacement"):
+                decode.return_value = partial
+                d._enqueue_utterance(speech, provisional=True)
+                with d._drained:
+                    assert d._drained.wait_for(lambda: not d._pending_count(), timeout=2)
+                assert ribbon() == "語" * 160 + " " + partial
+            stop = threading.Thread(target=d.dictate_toggle)
+            stop.start()
+            assert holding.wait(2)
+            d.dictate_cancel()
+            stop.join(2)
+            assert not stop.is_alive() and not d._draft and not ribbon()
+            assert not d._ribbon and not d._confirmed_ribbon
+            deliver.assert_not_called()
+            keys.side_effect = None
+            decode.return_value = "Keep until cancelled"
+            d.dictate_start()
+            d._enqueue_utterance(speech)
+            wait_caption(decode.return_value)
+            started, release = threading.Event(), threading.Event()
+
+            def blocked(*args, **kwargs):
+                started.set()
+                assert release.wait(2)
+                return "discard too"
+
+            decode.side_effect = blocked
+            d._enqueue_utterance(speech)
+            assert started.wait(2)
+            stop = threading.Thread(target=d.dictate_toggle)
+            stop.start()
+            deadline = time.monotonic() + 2
+            while d.cmd_status()["mode"] != "finishing" and time.monotonic() < deadline:
+                time.sleep(0.005)
+            assert d.dictate_toggle()["mode"] == "finishing"
+            d.dictate_cancel()
+            stop.join(2)
+            release.set()
+            assert not stop.is_alive() and not d._draft and d.cmd_status()["preview"] == ""
+        finally:
+            d.dictate_cancel()
+            d._utt_q.put(None)
+            worker.join(3)
+        assert not worker.is_alive() and not d._pending_count()
+        deliver.assert_not_called()
+    print("  provisional captions, buffered stop, focus, retry and cancel: ok")
 
 
 def test_meeting_capture_end_finalizes_session() -> None:
@@ -1011,6 +1256,8 @@ def test_meeting_capture_targets_playback_stream() -> None:
 
 
 def main() -> int:
+    from waylandbettervoice.test_inject import test_clean_delivery, test_shortcut_keys
+
     print("waylandbettervoice selftest")
     tests = [
         test_config_merge,
@@ -1027,13 +1274,18 @@ def main() -> int:
         test_hf_token_resolution_order,
         test_hf_token_not_leaked_on_redirect,
         test_injection_never_types_control_keys,
+        test_shortcut_keys,
+        test_clean_delivery,
         test_inject_mode_command_persists_and_reloads,
+        test_dictation_vocabulary,
         test_stt_unload_waits_for_transcription,
         test_daemon_unload_releases_idle_model,
         test_daemon_load_installs_configured_model,
         test_model_lifecycle_cli_dispatch,
         test_capture_eof_sets_persistent_error,
         test_dictate_cancel_drops_active_transcription,
+        test_ribbon_status,
+        test_dictation_draft,
         test_meeting_capture_end_finalizes_session,
         test_meeting_start_failure_does_not_deadlock,
         test_meeting_capture_targets_playback_stream,

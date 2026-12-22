@@ -20,6 +20,7 @@ MEETING_DIR = DATA_DIR / "meetings"
 LOG_PATH = DATA_DIR / "wbv.log"
 CONFIG_DIR = Path(_XDG_CONFIG) / "waylandbettervoice"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+VOCABULARY_PATH = CONFIG_DIR / "vocabulary.txt"
 
 DEFAULTS: dict = {
     "model": "ggml-large-v3.bin",
