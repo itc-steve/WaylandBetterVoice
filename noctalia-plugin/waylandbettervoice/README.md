@@ -1,6 +1,6 @@
 # WaylandBetterVoice — Noctalia v5 plugin
 
-Plugin **2.3.0** ships with **WaylandBetterVoice 2.0.0**. It requires Noctalia plugin
+Plugin **2.3.1** ships with **WaylandBetterVoice 2.0.1**. It requires Noctalia plugin
 API **52+** (tested on **v5.8.0**), `wbv` on Noctalia's PATH and the matching WBV
 daemon. **Live text is visible by default**; turn off *Show live dictation text*
 before sharing your screen.
@@ -47,10 +47,10 @@ not place a widget. Luau edits hot reload; manifest edits require config reload.
 
 | Entry | Purpose |
 |---|---|
-| `itc-steve/waylandbettervoice:mic` | Hover for status and the left-click action. Left-click starts or ends a meeting by default; right/middle-click opens controls. |
+| `itc-steve/waylandbettervoice:mic` | The waveform turns coral during meetings. Hover for elapsed time and the left-click action. Left-click starts or ends a meeting by default; right/middle-click opens controls. |
 | `itc-steve/waylandbettervoice:panel` | Start, Finish & paste, Paste draft, Discard, meeting, model and text delivery controls. Dictation toggle closes controls first. |
 | `itc-steve/waylandbettervoice:status` | Only entry polling `wbv status --json`; adds `--ribbon` when live captions are enabled. Shares display data in memory. |
-| `itc-steve/waylandbettervoice:indicator` | Arc Core overlay with scrollable live captions and a non-interactive meeting timer. Never takes keyboard focus. |
+| `itc-steve/waylandbettervoice:indicator` | Arc Core overlay with scrollable dictation captions. Never appears during meetings or takes keyboard focus. |
 
 With the WBV niri bindings, **Super+Space** starts a draft. Pauses can update or
 correct the preview but never type. Focus the destination and press **Super+Space**
@@ -94,7 +94,7 @@ WaylandBetterVoice**. Settings reload the plugin; set the monitor before recordi
 | Key | Default | Behavior |
 |---|---|---|
 | `left_click` | `meeting` | Left-click the bar waveform to start or end a meeting, toggle dictation (`dictate`), or open controls (`controls`). Meeting clicks leave dictation drafts untouched and vice versa. |
-| `show_indicator` | true | Hide the entire ribbon when off. The bar and controls still work. |
+| `show_indicator` | true | Show the dictation ribbon. The bar and controls still work when off. |
 | `show_preview` | true | Turn off for status only. The bar and controls never show dictated words. |
 | `scroll_accent` | `#64d9ff` | Color of the scroll handle and Latest chevrons. |
 | `monitor` | blank | Pin the focused output when the service first observes a session. For a fixed screen use the exact connector, e.g. `DP-1`. A missing connector gets no fallback. `all` and `focused` are reserved, not connector names. |

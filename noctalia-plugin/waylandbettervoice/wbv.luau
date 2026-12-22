@@ -13,12 +13,16 @@ function M.draft(mode)
     return M.recording(mode) or mode == "ready"
 end
 
+function M.ribbon(mode)
+    return M.draft(mode) or mode == "finishing"
+end
+
 function M.previewEnabled()
     return noctalia.getConfig("show_indicator") == true and noctalia.getConfig("show_preview") == true
 end
 
 function M.caption(mode)
-    return (M.draft(mode) or mode == "finishing") and M.previewEnabled()
+    return M.ribbon(mode) and M.previewEnabled()
 end
 
 function M.tail(text, limit)

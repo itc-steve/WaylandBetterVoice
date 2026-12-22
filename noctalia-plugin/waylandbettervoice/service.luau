@@ -13,7 +13,7 @@ local function publish(status)
         noctalia.setUpdateInterval(delay)
     end
 
-    local show = noctalia.getConfig("show_indicator") and (fast or mode == "ready" or mode == "meeting")
+    local show = noctalia.getConfig("show_indicator") and wbv.ribbon(mode)
     if show and pinned == nil then
         local output = noctalia.getConfig("monitor")
         if output == "" then output = noctalia.focusedOutputName() end

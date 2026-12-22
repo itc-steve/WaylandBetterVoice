@@ -3,7 +3,7 @@
   "settings.meeting": "Start / end meeting",
   "settings.dictate": "Toggle dictation",
   "settings.controls": "Open controls",
-  "settings.show_indicator": "Show voice ribbon and meeting timer",
+  "settings.show_indicator": "Show dictation ribbon",
   "settings.show_preview": "Show live dictation text",
   "settings.privacy": "Others can see captions during screen sharing. Turn off for status only.",
   "settings.scroll_accent": "Arc Core scroll accent",

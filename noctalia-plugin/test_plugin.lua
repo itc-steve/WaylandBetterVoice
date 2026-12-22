@@ -206,11 +206,14 @@ for _, side in ipairs({'left', 'right'}) do
     output = 'HDMI-A-1'
     publish({mode = 'idle', preview = ''}); update(); assert(not shown and #tree.children == 0 and not ticks)
 end
+publish(active); update(); assert(shown and ticks)
 publish({mode = 'meeting', meeting = {elapsed = 125}, preview = 'PRIVATE'}); update()
-assert(shown and not ticks and clickThrough and find('MEETING  02:05') and not find('PRIVATE') and interval == 1000)
+assert(not shown and not ticks and #tree.children == 0 and interval == 1000)
+assert(values.status.output == '' and values.status.preview == '')
 
 dofile(root .. 'widget.luau')
-update(); assert(tree.props.tooltip:find('End meeting'))
+update(); assert(tree.children[1].props.fill == '#ff998f')
+assert(tree.props.tooltip:find('Meeting  02:05') and tree.props.tooltip:find('End meeting'))
 onClick(); verify('meeting', 'stop')
 config.left_click = 'dictate'
 local count = #queued

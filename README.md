@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
 </p>
 
-**WaylandBetterVoice 2.0.0** is local dictation and meeting transcription for niri on
+**WaylandBetterVoice 2.0.1** is local dictation and meeting transcription for niri on
 Wayland. Whisper runs on your GPU. The optional [Noctalia ribbon](#noctalia-v5-voice-ribbon)
 shows a live draft without taking keyboard focus.
 
@@ -105,21 +105,21 @@ before trying automatic typing.
 Restarting the daemon loses unsent drafts. Until you restart, the 1.x daemon can
 still type at each pause, even with the new plugin installed.
 
-For a standard installation, run these commands from the 2.0.0 checkout. If the
+For a standard installation, run these commands from the 2.0.1 checkout. If the
 plugin directory is a symlink to this checkout, replace the first command with
 `(cd packaging && makepkg --install)` to keep the link.
 
 ```bash
 ./packaging/install-local.sh
 systemctl --user restart waylandbettervoice.service
-wbv --version                              # wbv 2.0.0
+wbv --version                              # wbv 2.0.1
 systemctl --user is-active waylandbettervoice.service
 noctalia msg config-reload                 # only if using Noctalia
 ```
 
 - Keep your existing `wbv dictate toggle` binding, model files and `config.json`.
   `wbv dictate stop` now delivers the whole draft. Use `wbv dictate cancel` to discard it.
-- The bundled **Noctalia plugin 2.3.0** requires API 52+. **Left-click now toggles
+- The bundled **Noctalia plugin 2.3.1** requires API 52+. **Left-click now toggles
   meeting recording** by default. To restore dictation, right-click the waveform and
   choose **Ribbon settings → Left-click action on the bar waveform → Toggle dictation**.
 - Archive any old Noctalia v4 QML directory separately. The v5 plugin does not
@@ -139,6 +139,9 @@ generic `python-pywhispercpp-cuda` update.
 | `Super+Alt+Space` | Start / stop recording a meeting. |
 
 Left-click the bar waveform to **start a meeting** and click again to end it.
+The waveform turns coral while recording. Hover for elapsed time. Meetings never
+open the Arc Core ribbon.
+
 Right- or middle-click opens controls. Under **Ribbon settings → Left-click action
 on the bar waveform**, you can switch to dictation or open controls instead.
 The keyboard shortcuts are independent of this setting.
@@ -263,7 +266,7 @@ the bottom to follow new words again. **Latest** never inserts text.
 The ribbon shows up to 8,192 characters. A leading `…` means earlier text has
 scrolled out of the preview, not that it was deleted from the draft. The compact
 ribbon is click-through. The expanded ribbon accepts pointer input without taking
-keyboard focus. Meetings show a timer, not captions.
+keyboard focus.
 
 In **Noctalia → Settings → Plugins → WaylandBetterVoice**, set **Monitor connector**
 (e.g. `DP-1`, from `niri msg outputs`) or leave it blank to pin the ribbon to the
@@ -451,8 +454,9 @@ were just added to `input`, log out and back in.
 <details>
 <summary><b>The recording indicator never appears or never updates</b></summary>
 
-Check daemon reachability, plugin enablement and the `mic` widget placement. Check
-**Show voice ribbon and meeting timer** and the monitor connector in plugin settings.
+Check daemon reachability, plugin enablement and the `mic` widget placement. Meetings
+use only the bar waveform. For dictation, check **Show dictation ribbon** and the
+monitor connector in plugin settings.
 Offline validation and shell discovery:
 
 ```bash

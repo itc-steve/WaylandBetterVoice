@@ -1,6 +1,6 @@
 id = "itc-steve/waylandbettervoice"
 name = "WaylandBetterVoice"
-version = "2.3.0"
+version = "2.3.1"
 plugin_api = 52
 author = "itc-steve"
 license = "MIT"

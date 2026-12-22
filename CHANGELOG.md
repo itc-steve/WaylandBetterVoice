@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1 — Bar-only meeting indicator
+
+- Meetings no longer show the Arc Core ribbon. The Noctalia bar waveform turns coral while recording. Hover for elapsed time or left-click again to end the meeting.
+- Arc Core still shows dictation drafts. The ribbon setting is now called **Show dictation ribbon**.
+
 ## 2.0.0 — Draft-based dictation and Arc Core
 
 ### Breaking changes

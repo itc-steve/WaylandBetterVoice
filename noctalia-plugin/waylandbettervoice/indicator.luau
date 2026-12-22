@@ -106,8 +106,7 @@ function update()
     local nextStatus = wbv.status()
     local mode = nextStatus.mode
     if not noctalia.getConfig("show_indicator") or not nextStatus.output or nextStatus.output == ""
-        or nextStatus.output ~= layer.outputName()
-        or not (wbv.draft(mode) or mode == "finishing" or mode == "meeting") then
+        or nextStatus.output ~= layer.outputName() or not wbv.ribbon(mode) then
         status, caption = nil, nil
         layer.setNeedsFrameTick(false)
         layer.render(ui.column({}, {}))
