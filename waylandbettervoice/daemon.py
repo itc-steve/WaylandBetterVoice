@@ -515,6 +515,24 @@ def meeting_stop(_args: dict | None = None) -> dict:
     return result
 
 
+_meeting_copy_lock = threading.Lock()
+
+
+def meeting_copy(_args: dict | None = None) -> dict:
+    if not _meeting_copy_lock.acquire(blocking=False):
+        return {"ok": False, "error": "Meeting copy already in progress"}
+    try:
+        copied = _meeting_mod().copy_new()
+    except Exception:  # Never send clipboard exceptions through IPC or logs.
+        return {"ok": False, "error": "Could not copy meeting speech to the clipboard"}
+    finally:
+        _meeting_copy_lock.release()
+    if copied is None:
+        return {"ok": False, "error": "No active meeting"}
+    inject.notify_clipboard("Meeting speech copied to clipboard" if copied else "No new meeting speech yet")
+    return {"ok": True}
+
+
 def meeting_toggle(_args: dict | None = None) -> dict:
     try:
         mod = _meeting_mod()
@@ -631,6 +649,7 @@ def _build_dispatch() -> dict:
         "meeting.toggle": meeting_toggle,
         "meeting.start": meeting_start,
         "meeting.stop": meeting_stop,
+        "meeting.copy": meeting_copy,
         "status": cmd_status,
         "model.load": cmd_load,
         "model.unload": cmd_unload,

@@ -1113,6 +1113,98 @@ def test_dictation_draft() -> None:
     print("  provisional captions, buffered stop, focus, retry and cancel: ok")
 
 
+def test_meeting_copy() -> None:
+    from io import StringIO
+    from unittest.mock import patch
+    from waylandbettervoice import __main__ as cli, daemon, inject, meeting
+
+    copy = daemon._build_dispatch()["meeting.copy"]
+    started, release = threading.Event(), threading.Event()
+
+    def slow_copy(text):
+        started.set()
+        if not release.wait(3):
+            raise TimeoutError
+
+    def segment(start, text, speaker="Me"):
+        return dict(start=start, end=start + 1, text=text, speaker=speaker,
+                    source="mic" if speaker == "Me" else "system")
+
+    with (
+        tempfile.TemporaryDirectory() as td,
+        patch.object(meeting.config, "MEETING_DIR", Path(td)),
+        patch.object(meeting, "_Diarizer"), patch.object(meeting.audio, "Capture"),
+        patch.object(meeting, "_session", None), patch.object(meeting.stt, "transcribe") as decode,
+        patch.object(inject, "copy_clipboard") as deliver,
+        patch.object(inject, "notify_clipboard") as notify,
+        patch.object(daemon.state, "write_state") as publish,
+    ):
+        assert not copy({})["ok"]
+        session = meeting._session = meeting._Meeting({}, lambda fields: None)
+        try:
+            assert copy({}) == {"ok": True} and "No new" in notify.call_args.args[0]
+            deliver.assert_not_called()
+            session.segments.extend([segment(12, "你好", "Speaker 1"), segment(0, "café")])
+            session._write_transcript()
+            saved = {p: p.read_bytes() for p in session.directory.glob("transcript.*")}
+            deliver.side_effect = slow_copy
+            results = []
+            worker = threading.Thread(target=lambda: results.append(copy({})))
+            worker.start()
+            assert started.wait(1) and not copy({})["ok"]
+            with meeting._lock:
+                session.segments.append(segment(6, "late", "Speaker 1"))
+            release.set()
+            worker.join(1)
+            assert results == [{"ok": True}] and "copied" in notify.call_args.args[0]
+            deliver.assert_called_once_with("Me: café\nSpeaker 1: 你好")
+            assert all(p.read_bytes() == data for p, data in saved.items())
+            deliver.side_effect = OSError("late")
+            notify.reset_mock()
+            with (
+                patch.object(cli.ipc, "send", side_effect=lambda cmd, args, timeout: copy(args)),
+                patch.object(sys, "stdout", StringIO()) as out,
+                patch.object(sys, "stderr", StringIO()) as err,
+            ):
+                assert cli.main(["meeting", "copy"]) == 1 and not out.getvalue()
+                assert err.getvalue() == "Could not copy meeting speech to the clipboard\n"
+            notify.assert_not_called()  # The widget reports nonzero exits.
+            session.segments.append(segment(12, "again", "Speaker 1"))
+            deliver.side_effect = None
+            with patch.object(cli.ipc, "send", side_effect=lambda cmd, args, timeout: copy(args)) as send, \
+                    patch.object(sys, "stdout", StringIO()) as out:
+                assert cli.main(["meeting", "copy"]) == 0 and not out.getvalue()
+                send.assert_called_once_with("meeting.copy", {}, timeout=15.0)
+            deliver.assert_called_with("Speaker 1: late again")
+            assert copy({})["ok"] and deliver.call_count == 3
+            assert "late" not in str(notify.call_args_list)
+            session.stop_event.set()
+            assert not copy({})["ok"] and deliver.call_count == 3
+            session.stop_event.clear()
+            session.segments.append(segment(24, "last"))
+            started.clear()
+            release.clear()
+            deliver.side_effect = slow_copy
+            worker = threading.Thread(target=lambda: results.append(copy({})))
+            worker.start()
+            assert started.wait(1)
+            meeting.stop()
+            session = meeting._session = meeting._Meeting({}, lambda fields: None)
+            release.set()
+            worker.join(1)
+            assert results[-1]["ok"] and not worker.is_alive()
+            session.segments.append(segment(0, "fresh"))
+            deliver.side_effect = None
+            assert copy({})["ok"]
+            deliver.assert_called_with("Me: fresh")
+            decode.assert_not_called()
+            publish.assert_not_called()
+        finally:
+            release.set()
+            meeting.stop()
+    print("  incremental meeting copy, retry, stop and reset: ok")
+
+
 def test_meeting_capture_end_finalizes_session() -> None:
     """Capture EOF must finalize files and clear the active meeting session."""
     from unittest.mock import patch
@@ -1286,6 +1378,7 @@ def main() -> int:
         test_dictate_cancel_drops_active_transcription,
         test_ribbon_status,
         test_dictation_draft,
+        test_meeting_copy,
         test_meeting_capture_end_finalizes_session,
         test_meeting_start_failure_does_not_deadlock,
         test_meeting_capture_targets_playback_stream,

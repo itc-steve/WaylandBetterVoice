@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0 — Copy new meeting speech
+
+**Right-click the coral Noctalia waveform during a meeting** or run `wbv meeting copy`, then paste into your notes. Recording continues and the saved transcript stays intact.
+
+- The first copy includes all speech transcribed so far, with speaker labels. Later copies include only speech completed since the last successful copy, even if you switch between the widget and CLI.
+- If nothing new is ready, a notification tells you and the clipboard stays unchanged. Transcription runs in 12-second chunks by default. Failed copies can be retried without skipping lines.
+- Middle-click always opens controls. Right-click still opens controls outside meetings. The redesigned panel groups recording, text delivery and model controls and drops the duplicate status banner.
+- The README now leads with the new microphone logo and a quick guide to dictation, meeting recording and copying speech.
+
+**Privacy:** Clipboard managers may save or sync copied speech. Meeting text doesn't appear in command output or notifications.
+
+**Upgrade:** Finish meetings and paste or discard drafts first. [Update the CLI, daemon and Noctalia plugin together](README.md#upgrade), then restart the daemon and reload Noctalia. The bundled plugin is **2.4.0** (API 52+). No new keybindings are required.
+
 ## 2.0.1 — Bar-only meeting indicator
 
 - Meetings no longer show the Arc Core ribbon. The Noctalia bar waveform turns coral while recording. Hover for elapsed time or left-click again to end the meeting.

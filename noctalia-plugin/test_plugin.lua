@@ -214,14 +214,44 @@ assert(values.status.output == '' and values.status.preview == '')
 dofile(root .. 'widget.luau')
 update(); assert(tree.children[1].props.fill == '#ff998f')
 assert(tree.props.tooltip:find('Meeting  02:05') and tree.props.tooltip:find('End meeting'))
-onClick(); verify('meeting', 'stop')
+assert(tree.props.tooltip:find('Right-click: Copy new completed speech', 1, true))
+local count, before = #queued, #notices
+onRightClick(); onRightClick()
+local copy = queued[#queued]
+assert(#queued == count + 1 and table.concat(copy.argv, ' ') == 'wbv meeting copy' and copy.timeout == 60000)
+assert(not values.panel and not wbv.busy())
+onMiddleClick(); assert(values.panel == wbv.panelId and #queued == count + 1)
+values.panel = nil
+onClick(); assert(wbv.busy() and #queued == count + 2)
+copy.cb({exitCode = 0, stdout = 'PRIVATE'})
+assert(wbv.busy() and #notices == before)
+onRightClick(); assert(#queued == count + 2 and not values.panel)
+verify('meeting', 'stop')
+config.left_click = 'controls'
+onClick(); assert(values.panel == wbv.panelId and #queued == count + 2)
+values.panel = nil
 config.left_click = 'dictate'
-local count = #queued
+update(); assert(tree.props.tooltip:find('Right-click: Copy', 1, true))
+local failure = 'Meeting copy failed — try again'
+onRightClick(); assert(#queued == count + 3 and not values.panel)
+queued[#queued].cb({exitCode = 1, stdout = 'PRIVATE', stderr = 'DIAGNOSTIC'})
+assert(#notices == before + 1 and notices[#notices] == failure and values.command_error == failure)
+assert(not values.copy_busy)
+accept = false
+onRightClick()
+assert(#notices == before + 2 and notices[#notices] == failure and not values.copy_busy)
+accept = true
+onRightClick(); assert(#queued == count + 4)
+verify('meeting', 'copy')
+assert(#notices == before + 2 and not values.copy_busy)
+count = #queued
 onClick(); assert(#queued == count) -- no dictation during a meeting
 config.left_click = 'meeting'
 for _, mode in ipairs({'listening', 'dictating', 'transcribing', 'ready', 'finishing', 'offline'}) do
     publish({mode = mode, preview = ''}); update()
     count = #queued; onClick(); assert(#queued == count and not tree.props.tooltip:find('Left-click', 1, true))
+    onRightClick(); assert(#queued == count and values.panel == wbv.panelId and not tree.props.tooltip:find('Copy'))
+    values.panel = nil
 end
 publish({mode = 'idle', preview = ''}); update()
 assert(tree.props.tooltip:find('Start meeting'))
@@ -238,31 +268,41 @@ publish({mode = 'idle', preview = ''}); update()
 assert(tree.kind == 'row' and #tree.children == 5 and tree.children[1].props.fill == '#69afff')
 for _, child in ipairs(tree.children) do assert(child.kind == 'box') end
 onClick(); verify('dictate', 'start')
-onRightClick(); assert(values.panel == wbv.panelId)
+count = #queued; onRightClick(); assert(#queued == count and values.panel == wbv.panelId)
 values.panel = nil; onMiddleClick(); assert(values.panel == wbv.panelId)
 dofile(root .. 'panel.luau')
-onOpen(); assert(find('Start').enabled and not find('Discard').enabled and find('Load').enabled)
-assert(find('Ribbon settings').tooltip:find('DP-1', 1, true))
-find('Ribbon settings').onClick(); assert(values.settings)
-find('Start').onClick(); verify('dictate', 'start'); onOpen()
+onOpen(); assert(find('Start Dictation', tree.children[1]).enabled and not find('Discard').enabled and find('Load').enabled)
+assert(not find('WaylandBetterVoice') and not find('Standby'))
+assert(find('Text Delivery') and find('Saved Automatically') and find('Speech Model'))
+local first = find('Start Dictation')
+for _, name in ipairs({'Discard', 'Start Meeting', 'Native · Wtype', 'Electron · Ydotool', 'Clipboard'}) do
+    local item = find(name)
+    assert(item.width == first.width and item.flexGrow == first.flexGrow and item.contentAlign == 'center')
+end
+assert(find('Ribbon Settings').tooltip:find('DP-1', 1, true))
+find('Ribbon Settings').onClick(); assert(values.settings)
+find('Start Dictation').onClick(); verify('dictate', 'start'); onOpen()
 find('Load').onClick(); verify('model', 'load')
 find('Clipboard').onClick(); verify('inject', 'clipboard')
-find('Start meeting').onClick(); verify('meeting', 'toggle')
+find('Start Meeting').onClick(); verify('meeting', 'toggle')
 publish(active); update()
-assert(find('Finish & paste').enabled and find('Discard').enabled and not find('Start meeting').enabled and not find('live'))
-find('Finish & paste').onClick(); assert(values.closed); verify('dictate', 'stop')
+assert(find('Finish & Paste').enabled and find('Discard').enabled and not find('Start Meeting').enabled and not find('live'))
+find('Finish & Paste').onClick(); assert(values.closed); verify('dictate', 'stop')
 publish({mode = 'finishing', preview = ''}); onOpen()
-assert(not find('Finishing…', tree.children[2]).enabled and not find('Discard').enabled)
+assert(not find('Finishing…').enabled and not find('Discard').enabled)
 publish({mode = 'ready', preview = 'draft'}); update()
-assert(find('Paste draft').enabled and find('Discard').enabled)
+assert(find('Paste Draft').enabled and find('Discard').enabled)
 publish({mode = 'ready', preview = 'draft', inject_method = 'clipboard'}); update()
-assert(find('Copy draft').enabled and not find('Paste draft'))
+assert(find('Copy Draft').enabled and not find('Paste Draft'))
 find('Discard').onClick(); verify('dictate', 'cancel')
 publish({mode = 'listening', preview = false}); update()
-assert(find('Legacy · types on pause') and not find('Unavailable').enabled and not find('Finish & paste'))
+assert(find('Old daemon: pauses may type immediately. Update and restart WBV before dictating.'))
+assert(not find('Unavailable').enabled and not find('Finish & Paste'))
 assert(find('Discard').enabled and find('Update and restart WBV.'))
-publish({mode = 'meeting'}); update(); assert(find('End meeting').enabled)
-publish('bad'); update(); assert(not find('Start').enabled)
+publish({mode = 'meeting'}); update(); assert(find('End Meeting').enabled)
+publish({mode = 'meeting', preview = ''}); update()
+assert(find('Right-click the bar waveform to copy new speech.').textAlign == 'center')
+publish('bad'); update(); assert(not find('Start Dictation').enabled)
 -- Legacy CLI fallback retries under the same lock and stays on three arguments until reload.
 fixture = active
 poll(); local rejected = queued[#queued]

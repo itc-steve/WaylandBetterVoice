@@ -6,6 +6,23 @@ from unittest.mock import MagicMock, mock_open, patch
 from waylandbettervoice import inject
 
 
+class ClipboardTest(TestCase):
+    def test_literal_clipboard(self):
+        text = "Me: café\nSpeaker 1: 你好"
+        with patch.object(inject.shutil, "which", side_effect=lambda name: name), patch.object(
+            inject.subprocess, "run"
+        ) as run:
+            inject.copy_clipboard(text)
+            run.assert_called_once_with(
+                ["wl-copy"], input=text.encode(), timeout=5, check=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            run.side_effect = subprocess.TimeoutExpired("wl-copy", 5)
+            with self.assertRaises(RuntimeError):
+                inject.copy_clipboard(text)
+            inject.notify_clipboard("Copied")  # Timeout must not undo delivery.
+
+
 def test_shortcut_keys() -> None:
     """Only the guard mask matters; use synthetic device snapshots, never real input."""
     device = MagicMock()

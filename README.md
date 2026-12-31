@@ -1,6 +1,10 @@
+<h1 align="center">
+  <img src="./assets/logo.svg" width="120" height="120" alt=""><br>
+  WaylandBetterVoice
+</h1>
+
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%"
-       alt="WaylandBetterVoice: Super+Space starts a local draft. Focus an app and press again to insert it.">
+  Local dictation and meeting transcription for niri on Wayland. Whisper runs on your GPU.
 </p>
 
 <p align="center">
@@ -11,27 +15,79 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
 </p>
 
-**WaylandBetterVoice 2.0.1** is local dictation and meeting transcription for niri on
-Wayland. Whisper runs on your GPU. The optional [Noctalia ribbon](#noctalia-v5-voice-ribbon)
-shows a live draft without taking keyboard focus.
+<a id="use"></a>
 
-1. Press `Super+Space` and speak. **Pauses no longer type into the active window.**
-2. Review your draft, then focus the text field where it belongs.
-3. Press `Super+Space` again and release both keys to insert the draft. To discard it
-   instead, choose **Discard** or run `wbv dictate cancel`.
+## Quick controls
 
-Use `Super+Alt+Space` to record a meeting and save a transcript with optional speaker labels.
+`Mod` is usually `Super` (the Windows key) in niri. The [keyboard shortcuts](packaging/niri-keybinds.kdl)
+work without Noctalia. The waveform is part of the optional Noctalia bar widget.
 
-[Install](#install) · [Upgrade from 1.x](#upgrade-from-1x) · [Release notes](CHANGELOG.md) · [Privacy](#privacy)
+| Task | Default control | What happens |
+|---|---|---|
+| [Dictate into an app](#dictation) | `Mod+Space` | Tap once and speak. Focus a text field, then tap again to insert the draft. |
+| [Record a meeting](#meetings) | `Mod+Alt+Space` or **left-click** the waveform | Record your mic and system audio. Repeat to stop and save. |
+| [Copy new meeting speech](#copy-new-meeting-speech) | **Right-click** the coral waveform | Copy only what's been transcribed since your last copy. Recording continues. |
+
+**Middle-click** always opens controls. **Right-click** opens controls outside
+a meeting. During a meeting it copies directly, without a menu.
+
+[Install](#install) · [Upgrade](#upgrade) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy) · [Release notes](CHANGELOG.md)
+
+### Dictation
+
+Speak at your own pace. The [Noctalia ribbon](#noctalia-v5-voice-ribbon) shows a
+live draft that may change as you speak. **Pauses never type into your app.**
+After the second `Super+Space`, release both keys and keep the field focused
+until the text appears.
+
+- **Draft ready** means the text hasn't been sent. Check the field and press
+  `Super+Space` again. The 30-minute listening limit stops the mic without pasting.
+- **Discard** cancels the draft without typing or copying it. You can also run
+  `wbv dictate cancel`.
+- **Clipboard** mode copies the draft on the second press. Paste it yourself.
+  See [Text injection](#text-injection) for Electron apps and browser terminals.
+
+### Meetings
+
+Finish or discard your draft first. Press `Super+Alt+Space` to start a meeting.
+The Noctalia waveform turns coral. Hover for elapsed time. There's no dictation
+ribbon during a meeting.
+
+Press the shortcut again to stop. Open `transcript.md` in
+`~/.local/share/waylandbettervoice/meetings/<timestamp>/` for the conversation
+with timestamps. The same folder holds `transcript.json` and the audio (`mix.wav`).
+Your mic is labelled `Me`. Remote voices appear as `Speaker ?` unless you set up
+[speaker labelling](#speaker-labelling).
+
+### Copy new meeting speech
+
+While recording, **right-click the waveform** or run `wbv meeting copy`.
+When you see **Meeting speech copied to clipboard**, paste into your notes.
+
+- **First copy:** all speech transcribed so far in this meeting, with speaker labels.
+- **Later copies:** only lines completed since the last successful copy, even if
+  you switch between the widget and the command.
+- **No new meeting speech yet:** your clipboard hasn't changed. Wait and try
+  again. Speech is transcribed in 12-second chunks by default.
+
+If a copy fails, retry without losing your place. Copying never stops recording
+or removes lines from the saved transcript.
 
 ---
 
-<a id="requirements"></a>
+## Requirements
 
-## ⚠️ Built for one machine
+**Tested on one setup only:** CachyOS (Arch Linux), niri and an NVIDIA RTX PRO
+6000 Blackwell. The bundled CUDA build targets `sm_120` only. Other NVIDIA GPUs
+need a [rebuild](#porting-to-other-hardware). AMD, Intel and CPU-only setups
+aren't supported.
 
-This is **not** a general-purpose Linux dictation tool. It was written for, and is only
-tested on, a single very specific setup:
+Automatic typing needs read access to keyboard devices in `/dev/input` to check
+for held keys. If you don't have access, use `wbv inject clipboard` rather than
+granting broad input permissions just for dictation.
+
+<details>
+<summary>Tested hardware and software versions</summary>
 
 | | |
 |---|---|
@@ -42,22 +98,10 @@ tested on, a single very specific setup:
 | **Audio** | PipeWire 1.6.12; `pipewire-audio` provides `pw-record` |
 | **Delivery** | `wtype` for native apps, `ydotool` + `uinput` for Electron, or `wl-copy` for manual paste |
 
-Automatic typing also requires read access to the keyboard devices in `/dev/input`
-to check for held keys. If that access is unavailable, use `wbv inject clipboard`
-rather than granting broad input permissions just for dictation.
+`python-pywhispercpp` is built with `CMAKE_CUDA_ARCHITECTURES=120` (`sm_120a`
+kernels in the `pywhispercpp` 1.5.2 build).
 
-The critical constraint is the GPU. This depends on a **Blackwell-specific build of
-`python-pywhispercpp` compiled with `CMAKE_CUDA_ARCHITECTURES=120`** — it contains
-only kernels for this GPU (`sm_120a` in the `pywhispercpp` 1.5.2 build). On a
-30-series, 40-series, or any pre-Blackwell card it will not run until you rebuild
-the CUDA package for your own architecture. On AMD,
-Intel, or CPU-only it will not run at all.
-
-If you have different hardware you are welcome to fork it, but expect to change the
-CUDA arch, the audio node resolution, and the VAD thresholds. See
-[Porting](#porting-to-other-hardware).
-
----
+</details>
 
 ## Install
 
@@ -99,29 +143,33 @@ Run the installer as your desktop user. Models are downloaded only on request to
 If you dictate into Electron apps (Termius, VS Code, Discord), see [Text injection](#text-injection)
 before trying automatic typing.
 
-## Upgrade from 1.x
+<a id="upgrade-from-1x"></a>
+
+## Upgrade
 
 **Finish any meeting and insert or discard any pending draft before updating.**
 Restarting the daemon loses unsent drafts. Until you restart, the 1.x daemon can
 still type at each pause, even with the new plugin installed.
 
-For a standard installation, run these commands from the 2.0.1 checkout. If the
-plugin directory is a symlink to this checkout, replace the first command with
+Update the CLI, daemon and plugin together. Run these commands from the repository
+root. If the plugin directory is a symlink to this checkout, replace the first command with
 `(cd packaging && makepkg --install)` to keep the link.
 
 ```bash
 ./packaging/install-local.sh
 systemctl --user restart waylandbettervoice.service
-wbv --version                              # wbv 2.0.1
+wbv --version                              # wbv 2.1.0
 systemctl --user is-active waylandbettervoice.service
 noctalia msg config-reload                 # only if using Noctalia
 ```
 
 - Keep your existing `wbv dictate toggle` binding, model files and `config.json`.
   `wbv dictate stop` now delivers the whole draft. Use `wbv dictate cancel` to discard it.
-- The bundled **Noctalia plugin 2.3.1** requires API 52+. **Left-click now toggles
-  meeting recording** by default. To restore dictation, right-click the waveform and
-  choose **Ribbon settings → Left-click action on the bar waveform → Toggle dictation**.
+- The bundled **Noctalia plugin 2.4.0** requires API 52+. Right-click copies new
+  speech during a meeting. Middle-click always opens controls.
+- Left-click toggles meeting recording by default. To switch to dictation,
+  middle-click the waveform and
+  choose **Ribbon Settings → Left-click action on the bar waveform → Toggle dictation**.
 - Archive any old Noctalia v4 QML directory separately. The v5 plugin does not
   import its `settings.json`.
 
@@ -131,24 +179,15 @@ Python minor-version change, rebuild the vendored `sm_120` package first, then r
 `packaging/install-local.sh`. Keep the vendored build when an AUR helper offers a
 generic `python-pywhispercpp-cuda` update.
 
-## Use
+## Reference
 
-| Bind | Action |
-|---|---|
-| `Super+Space` | Start dictating → press again to stop and insert at the current focus. |
-| `Super+Alt+Space` | Start / stop recording a meeting. |
-
-Left-click the bar waveform to **start a meeting** and click again to end it.
-The waveform turns coral while recording. Hover for elapsed time. Meetings never
-open the Arc Core ribbon.
-
-Right- or middle-click opens controls. Under **Ribbon settings → Left-click action
-on the bar waveform**, you can switch to dictation or open controls instead.
-The keyboard shortcuts are independent of this setting.
+<details>
+<summary>Commands and model downloads</summary>
 
 ```bash
 wbv dictate toggle      # or start / stop / cancel
 wbv meeting toggle      # or start / stop
+wbv meeting copy        # copy newly completed speech during recording
 wbv inject wtype        # instant typing in native Wayland apps
 wbv inject ydotool      # compatible typing in Electron apps
 wbv inject clipboard    # copy the draft on finish; paste it yourself
@@ -172,33 +211,25 @@ wbv model download large-v3 --token hf_xxx
 The token is only ever sent to `huggingface.co` — it is stripped before following the
 redirect to the CDN that actually serves the file.
 
-### Dictation
+</details>
 
-Speak normally, without holding the key. During continuous speech, Whisper tries a
-provisional caption about every 1.2 seconds, skipping updates if the decoder is busy.
-A pause of about `0.8s` or the final keypress commits a phrase. Provisional words
-can change; they're replaced, never appended twice. Local cleanup removes extra
-whitespace, stray spaces before punctuation and comma-marked hesitations like
-“um,” or “uh,”. It doesn't send anything to an AI service or rewrite your meaning.
+<details>
+<summary>How dictation previews and focus checks work</summary>
 
-Focus a text field **before the second press**, release both keys, and leave it
-focused until insertion finishes. Before typing, WBV waits up to three seconds for
-Space and both sides of Super, Ctrl, Shift and Alt to be up. If they're still held,
-the draft stays ready for another press. If the daemon has a niri IPC socket, it
-compares the focused window IDs before final decoding and after the release check.
-A changed or unavailable ID leaves the draft ready for retry. This can't detect a
-different field in the same window or a focus change mid-keystroke.
+Whisper updates the preview about every 1.2 seconds when available. A pause of
+about 0.8 seconds or the final keypress commits a phrase to the draft. Local
+cleanup removes extra spaces and hesitations like “um,” or “uh,”. Near-silent
+audio is skipped to avoid inventing words.
 
-The listening time limit stops the mic **without pasting**. If a draft is held
-(`ready`) after a timeout, capture problem or failed delivery, focus the destination
-and press the shortcut to send it, or use **Discard** / `wbv dictate cancel`.
-Cancellation also works during final transcription. Drafts live only in the daemon;
-restarting it discards them. Without Noctalia, the same two presses still work.
+Before typing, WBV waits up to three seconds for Space, Super, Ctrl, Shift and Alt
+to be released. With niri IPC it also checks that the same window is focused
+before and after final transcription. If either check fails, the draft stays ready.
+WBV can't detect a different field in the same window or a focus change mid-typing.
+You can cancel during final transcription. Restarting the daemon discards drafts.
 
-Near-silent audio is discarded rather than transcribed, because whisper reliably
-hallucinates phrases like *"Thank you."* when handed silence.
+</details>
 
-#### Personal vocabulary
+### Personal vocabulary
 
 Put preferred spellings in `~/.config/waylandbettervoice/vocabulary.txt` (next to
 `config.json`), one word or phrase per line. For example:
@@ -220,26 +251,7 @@ These are hints, not replacements. Keep the list short: large-v3 uses only the l
 over 4096 characters, unreadable files and invalid UTF-8 are ignored. Don't include
 secrets; Whisper can put a suggested term into the text it types.
 
-### Meetings
-
-A meeting records two streams: your microphone (always labelled `Me`) and system audio
-— the one stream carrying every remote participant. Speaker embeddings split that stream
-into `Speaker 1`, `Speaker 2`, and so on, so a five-person call does not collapse into a
-single block of text.
-
-Each meeting writes a folder to `~/.local/share/waylandbettervoice/meetings/<timestamp>/`:
-
-| File | Contents |
-|---|---|
-| `transcript.md` | Readable — `## Speaker` headings, `[mm:ss]` stamps |
-| `transcript.json` | `[{start, end, speaker, source, text}]` |
-| `mix.wav` | Both streams mixed, 16 kHz mono |
-
-The transcript is rewritten after every chunk, so an interrupted meeting still leaves a
-usable file. Speaker labelling is optional — see [Speaker labelling](#speaker-labelling).
-Without it everything still records, and remote speakers are `Speaker ?`.
-
-#### Speaker labelling
+### Speaker labelling
 
 Needs `python-sherpa-onnx` plus a speaker-embedding model. The daemon picks up the first
 `*.onnx` found under `~/.local/share/waylandbettervoice/models/speaker/`:
@@ -257,44 +269,36 @@ participant count when auto-detection splits or merges people.
 
 ## Noctalia v5 voice ribbon
 
-![Arc Core showing a one-line draft, then an expanded draft with the scroll handle and Latest control](assets/readme/arc-core.png)
+![Arc Core recording a one-line draft: Let’s move the design review to Friday.](assets/readme/arc-core.png)
 
-The **Arc Core** ribbon expands as you speak. Scroll up or drag the handle to read
-earlier paragraphs. New words won't move your place. Click **Latest** or scroll to
-the bottom to follow new words again. **Latest** never inserts text.
+To change what a left-click does, middle-click the waveform and open **Ribbon
+Settings → Left-click action on the bar waveform**. Choose meetings (default),
+dictation or controls. This doesn't change the keyboard shortcuts.
 
-The ribbon shows up to 8,192 characters. A leading `…` means earlier text has
-scrolled out of the preview, not that it was deleted from the draft. The compact
-ribbon is click-through. The expanded ribbon accepts pointer input without taking
-keyboard focus.
+The **Arc Core** ribbon expands as you speak without taking keyboard focus.
+Scroll up or drag the handle to review your draft. Click **Latest** to follow
+new words again without pasting. A leading `…` means older text is outside the
+preview, not missing from the draft.
 
-In **Noctalia → Settings → Plugins → WaylandBetterVoice**, set **Monitor connector**
-(e.g. `DP-1`, from `niri msg outputs`) or leave it blank to pin the ribbon to the
-focused output when recording is detected. A missing named display won't redirect
-captions to another screen. Choose **Left**, **Center** or **Right**, above a bottom
-bar or below a top bar. These settings move the ribbon, not the paste destination.
-**Arc Core scroll accent** colors the handle and the double chevron beside **Latest**.
-
-Turn off **Show live dictation text** before screen sharing, or hide the entire
-ribbon. Hiding the plugin does not stop recording. See the [plugin guide](noctalia-plugin/waylandbettervoice/README.md)
-for configuration and offline checks.
+Before screen sharing, turn off **Show live dictation text**. Hiding the ribbon
+doesn't stop recording. See the [plugin guide](noctalia-plugin/waylandbettervoice/README.md)
+for monitor placement, appearance and other settings.
 
 ## Privacy
 
-Dictation and transcription make no network calls. The only network operation is an
-explicit `wbv model download` from Hugging Face. The model runs on your GPU, audio never
-leaves memory except as files you explicitly record, and there is no telemetry, account,
-or cloud fallback. You can verify it with `ss -tunap | grep wbv` while dictating.
-
-The running draft stays in memory. `wbv status --json` includes a bounded `preview`
-(up to 160 characters) and, as before, the last delivered phrase in `last_text`.
-When captions are enabled, the plugin requests `wbv status --json --ribbon` for the
-latest 8,192 characters instead, without `last_text` or meeting paths. This display
-limit does not shorten the draft you paste. The runtime state file includes `last_text`
-but not the live preview. Don't share status output unredacted. Clipboard delivery
-can also enter your clipboard history.
+- Dictation and transcription run offline. Only `wbv model download` contacts
+  Hugging Face. Meeting audio and transcripts are saved locally.
+- Drafts stay in memory. `wbv status --json` can show 160 characters of the draft
+  and the last delivered phrase. The runtime state file also stores that phrase.
+  **Redact status output before sharing.** The live ribbon can show up to 8,192
+  characters without shortening the draft you insert.
+- Clipboard managers may save or sync dictated text and meeting copies. Meeting
+  copies don't show the conversation in notifications, status or terminal output.
 
 ## How it works
+
+<details>
+<summary>From keyboard shortcut to inserted text</summary>
 
 ```
 Super+Space ──▶ wbv CLI ──▶ unix socket ──▶ daemon (model resident in VRAM)
@@ -320,10 +324,15 @@ Deliberate choices:
   is `pw-record`; injection is `wtype` (or `ydotool`); the only non-stdlib imports are
   numpy, pywhispercpp, and optionally sherpa-onnx.
 
+</details>
+
 ## Configuration
 
-Settings live in `~/.config/waylandbettervoice/config.json`. Missing keys use the
-defaults below. `wbv inject` saves the delivery method and applies it immediately.
+Settings live in `~/.config/waylandbettervoice/config.json`. `wbv inject` saves
+the delivery method and applies it immediately.
+
+<details>
+<summary>All settings and their defaults</summary>
 
 | Key | Default | Description |
 |---|---|---|
@@ -350,39 +359,29 @@ The VAD thresholds are tuned for a Shure MV6 through an EasyEffects chain. A qui
 hotter mic will want different numbers — that is the first thing to adjust if sentences
 are cut short or never trigger.
 
+</details>
+
 ### Text injection
 
-`inject_method` picks how transcribed text reaches the focused window. Failed typing
-falls back to the clipboard plus a notification. Drafts over 4096 characters (including
-the optional space) also go to the clipboard to avoid a typing timeout. Paste those
-manually. If copying fails too, the daemon keeps the draft for retry.
+Middle-click the waveform and choose **Text Delivery**, or run the matching command:
 
-Dictation is inserted as a single line: line breaks and tabs become spaces, and other
-control characters are removed so they cannot press Enter or move focus. Literal
-backslash sequences such as `\n` stay literal. Meeting transcript formatting is unchanged.
+| Where you dictate | Choose | Command |
+|---|---|---|
+| Native Wayland apps (default) | **Native · Wtype** | `wbv inject wtype` |
+| Electron apps and browser terminals | **Electron · Ydotool** | `wbv inject ydotool` |
+| Any app where you prefer to paste manually | **Clipboard** | `wbv inject clipboard` |
 
-| Method | Needs | Works in | Notes |
-|---|---|---|---|
-| `wtype` (default) | `wtype` | Native Wayland apps | No daemon, lowest latency. **Produces garbage in Electron apps** — see below |
-| `ydotool` | `ydotool` + `ydotoold` running | Everything, including Electron | Kernel `uinput`; ASCII only. Non-ASCII text is copied for manual paste because its byte-to-keycode map cannot safely type UTF-8 |
-| `clipboard` | `wl-clipboard` | Everything | Copies only; you paste manually |
+**Avoid `wtype` in Electron apps and Chromium-based terminals.** They can misread
+keystrokes, type numbers instead of letters or even submit a message. Use
+**Clipboard** until you've set up `ydotool`.
 
-**Why Electron apps get garbage with `wtype`.** `wtype` uses the Wayland
-`virtual_keyboard` protocol: it uploads its own temporary keymap and then presses
-keycodes in it. Electron/xterm.js apps (Termius, VS Code, Discord) ignore that keymap
-and decode the raw keycodes against the *system* layout instead, so `Hello` arrives as
-something like `22345`. `ydotool` goes through the kernel and produces real key events,
-which every app reads correctly.
+Dictation inserts a single line. If typing fails, the draft exceeds 4,096 characters
+(including the trailing space), or `ydotool` encounters non-ASCII text, WBV copies
+the draft and notifies you to paste it manually. If copying fails too, the draft
+stays ready for another try.
 
-Chromium-based browser terminals can have the same problem, including Roamgate in
-Brave: a wrong keycode can act like Enter and submit a message even without a newline
-in the dictation. Use `wbv inject ydotool` for those too; removing line breaks alone
-does not fix a misread keymap.
-
-`ydotool` uses 1 ms key delays and holds instead of its 20 ms defaults for faster
-insertion. If an app drops characters, these timings may need increasing.
-
-To use `ydotool`:
+<details>
+<summary>Set up ydotool on Arch</summary>
 
 ```bash
 sudo pacman -S ydotool
@@ -394,13 +393,9 @@ The Arch package ships both the `ydotool.service` user unit and the udev rule th
 needed. Confirm you are in the `input` group with `id -nG | grep input`; if you are not,
 run `sudo usermod -aG input "$USER"` and log out and back in.
 
-Then right- or middle-click the bar mic and choose **Electron · ydotool**. The mode
-changes immediately and persists through `wbv inject`. To switch without the bar widget, run:
+Then select **Electron · Ydotool** or run `wbv inject ydotool`.
 
-```bash
-wbv inject ydotool   # Electron-compatible
-wbv inject wtype     # instant native-app typing
-```
+</details>
 
 ## Troubleshooting
 
@@ -429,12 +424,8 @@ older text, so check the result before sending.
 <details>
 <summary><b>Typing produces numbers or garbage (e.g. "Hello" becomes "22345")</b></summary>
 
-You are typing into an Electron app — Termius, VS Code, Discord. They ignore the keymap
-`wtype` uploads and decode its keycodes against the system layout. Switch to `ydotool`,
-which uses the kernel and works everywhere. See [Text injection](#text-injection).
-
-This is not a terminal emulation setting; changing the terminal type in the app will not
-help, because the injection happens outside the SSH session entirely.
+Some apps ignore the keymap `wtype` supplies. Switch to **Clipboard** or set up
+**Electron · Ydotool**. See [Text injection](#text-injection).
 </details>
 
 <details>
@@ -473,6 +464,14 @@ Status output can contain dictated text; do not share it without redaction.
 
 Near-silent audio is discarded deliberately. Check the mic is not muted with
 `wpctl status`, then lower `vad_start_level`.
+</details>
+
+<details>
+<summary><b>Right-click opens controls instead of copying</b></summary>
+
+Check that the waveform is coral. Copy only works during a meeting. If it's
+coral and you still get controls, make sure the plugin, CLI and daemon all
+support `wbv meeting copy`. Finish recording before updating or restarting.
 </details>
 
 <details>

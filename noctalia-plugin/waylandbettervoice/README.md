@@ -1,6 +1,6 @@
 # WaylandBetterVoice — Noctalia v5 plugin
 
-Plugin **2.3.1** ships with **WaylandBetterVoice 2.0.1**. It requires Noctalia plugin
+Plugin **2.4.0** ships with **WaylandBetterVoice 2.1.0**. It requires Noctalia plugin
 API **52+** (tested on **v5.8.0**), `wbv` on Noctalia's PATH and the matching WBV
 daemon. **Live text is visible by default**; turn off *Show live dictation text*
 before sharing your screen.
@@ -8,7 +8,7 @@ before sharing your screen.
 **Upgrade the CLI, daemon and plugin together.** Stop old recordings before updating,
 then restart the WBV daemon before using the key binding. If status lacks a string
 `preview`, the plugin blocks dictation toggles, warns about legacy typing and still
-allows Discard and End meeting. An old daemon may still type on every pause through
+allows Discard and End Meeting. An old daemon may still type on every pause through
 external shortcuts; the plugin cannot intercept those.
 
 ## Install from repository
@@ -47,10 +47,18 @@ not place a widget. Luau edits hot reload; manifest edits require config reload.
 
 | Entry | Purpose |
 |---|---|
-| `itc-steve/waylandbettervoice:mic` | The waveform turns coral during meetings. Hover for elapsed time and the left-click action. Left-click starts or ends a meeting by default; right/middle-click opens controls. |
-| `itc-steve/waylandbettervoice:panel` | Start, Finish & paste, Paste draft, Discard, meeting, model and text delivery controls. Dictation toggle closes controls first. |
+| `itc-steve/waylandbettervoice:mic` | The waveform turns coral during meetings. Hover for elapsed time and click actions. Left-click starts or ends a meeting by default. Right-click copies new speech during a meeting and opens controls otherwise. Middle-click always opens controls. |
+| `itc-steve/waylandbettervoice:panel` | Start Dictation, Finish & Paste, Paste Draft, Discard, meeting, text delivery and model controls. Dictation toggle closes controls first. |
 | `itc-steve/waylandbettervoice:status` | Only entry polling `wbv status --json`; adds `--ribbon` when live captions are enabled. Shares display data in memory. |
 | `itc-steve/waylandbettervoice:indicator` | Arc Core overlay with scrollable dictation captions. Never appears during meetings or takes keyboard focus. |
+
+During a meeting, **right-click the waveform** to copy completed speech since the
+last successful copy (or the meeting start). `wbv meeting copy` runs asynchronously
+without stopping recording or starting another transcription. The daemon reports
+success or no new speech. On failure, the widget shows one notification:
+**Meeting copy failed — try again**.
+Repeated clicks while copying are ignored, but **End Meeting** stays available.
+This requires a CLI and daemon that support `wbv meeting copy`.
 
 With the WBV niri bindings, **Super+Space** starts a draft. Pauses can update or
 correct the preview but never type. Focus the destination and press **Super+Space**
@@ -67,7 +75,7 @@ noctalia msg panel-toggle itc-steve/waylandbettervoice:panel
 ```
 
 Every action executes an argument array, never interpolated shell input. Cross-entry
-busy state blocks overlapping UI commands; CLI/niri remain independent. Failed commands
+busy state blocks overlapping UI commands except that copy holds its own lock; CLI/niri remain independent. Failed commands
 produce a generic error notification and panel message; raw stdout/stderr are not logged.
 Timeout does not mean recording stopped: check current state before retrying. Status
 requests do not overlap; missing executable/daemon, failed or truncated status, malformed
@@ -88,7 +96,7 @@ application; scrolling never delivers a draft. Turn off live text for status onl
 
 ## Ribbon settings and limits
 
-Choose **Ribbon settings** in controls, or the gear under **Settings → Plugins →
+Choose **Ribbon Settings** in controls, or the gear under **Settings → Plugins →
 WaylandBetterVoice**. Settings reload the plugin; set the monitor before recording.
 
 | Key | Default | Behavior |

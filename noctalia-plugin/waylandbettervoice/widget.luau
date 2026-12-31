@@ -18,6 +18,7 @@ function update()
     local status = wbv.status()
     local hint = leftAction(status.mode)
     local tooltip = wbv.label(status) .. (hint and " · Left-click: " .. hint or "")
+    if status.mode == "meeting" then tooltip = tooltip .. " · Right-click: Copy new completed speech" end
     barWidget.render(wbv.wave(status, 0, tooltip))
 end
 noctalia.state.watch("status", update)
@@ -27,5 +28,8 @@ function onClick()
     if command == "controls" then noctalia.togglePanel(wbv.panelId)
     elseif command then wbv.command(command, action) end
 end
-function onRightClick() noctalia.togglePanel(wbv.panelId) end
+function onRightClick()
+    if wbv.status().mode == "meeting" then wbv.command("meeting", "copy")
+    else noctalia.togglePanel(wbv.panelId) end
+end
 function onMiddleClick() noctalia.togglePanel(wbv.panelId) end

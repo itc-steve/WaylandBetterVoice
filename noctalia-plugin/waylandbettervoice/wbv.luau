@@ -51,7 +51,7 @@ function M.normalize(data)
     -- Never forward raw error messages, file paths or completed transcripts.
     return {
         mode = data.mode, level = math.min(1, number(data.level)),
-        model = type(data.model) == "string" and string.match(data.model, "^[%w_.%-]+$") or "Local model",
+        model = type(data.model) == "string" and string.match(data.model, "^[%w_.%-]+$") or "Local Model",
         model_loaded = data.model_loaded == true,
         inject_method = methods[data.inject_method] and data.inject_method or "wtype",
         elapsed = number(meeting.elapsed),
@@ -77,31 +77,36 @@ function M.elapsed(seconds)
     return string.format("%02d:%02d", math.floor(n / 60), n % 60)
 end
 
-function M.busy()
-    local deadline = noctalia.state.get("busy")
+function M.busy(key)
+    key = key or "busy"
+    local deadline = noctalia.state.get(key)
     if type(deadline) == "number" and deadline > os.time() then return true end
-    if deadline then noctalia.state.set("busy", false) end
+    if deadline then noctalia.state.set(key, false) end
     return false
 end
 
 function M.command(command, action)
-    local allowed = {dictate = {toggle = true, start = true, stop = true, cancel = true}, meeting = {toggle = true, start = true, stop = true},
+    local allowed = {dictate = {toggle = true, start = true, stop = true, cancel = true}, meeting = {toggle = true, start = true, stop = true, copy = true},
         model = {load = true, unload = true}, inject = methods}
     if not allowed[command] or not allowed[command][action] then return end
-    if M.busy() then return end
+    -- Coalesce copy clicks without blocking End or releasing its lease.
+    local copying = command == "meeting" and action == "copy"
+    local lease = copying and "copy_busy" or "busy"
+    if M.busy() or (copying and M.busy(lease)) then return end
     if command == "dictate" and action ~= "cancel" and M.status().legacy then
         noctalia.notifyError("WaylandBetterVoice", "Update and restart WBV.")
         return
     end
     -- CLI timeout is at most 180s; lease recovers callbacks lost during entry reload.
-    noctalia.state.set("busy", os.time() + 185)
+    noctalia.state.set(lease, os.time() + 185)
     noctalia.state.set("command_error", "")
     local function finish(result)
-        noctalia.state.set("busy", false)
+        noctalia.state.set(lease, false)
         if result.exitCode ~= 0 or result.timedOut then
-            local error = result.timedOut and "Command timed out; check status before retrying."
+            local error = copying and "Meeting copy failed — try again"
+                or result.timedOut and "Command timed out; check status before retrying."
                 or "wbv " .. command .. " " .. action .. " failed. Check the daemon and wbv CLI."
-            noctalia.state.set("command_error", error)
+            if not copying or not M.busy() then noctalia.state.set("command_error", error) end
             noctalia.notifyError("WaylandBetterVoice", error)
         end
         -- Command stdout may contain dictated text; do not display, store, or log it.

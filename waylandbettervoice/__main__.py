@@ -16,6 +16,8 @@ _SLOW_COMMANDS = {"meeting.start", "meeting.stop", "meeting.toggle", "dictate.st
 
 def _client(cmd: str, args: dict | None = None) -> int:
     timeout = 180.0 if cmd in _SLOW_COMMANDS else 5.0
+    if cmd == "meeting.copy":
+        timeout = 15.0  # wl-copy and notify-send each have a 5 s timeout.
     try:
         resp = ipc.send(cmd, args or {}, timeout=timeout)
     except ConnectionError as e:
@@ -139,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
         "action",
         nargs="?",
         default="toggle",
-        choices=["toggle", "start", "stop"],
+        choices=["toggle", "start", "stop", "copy"],
+        help="copy puts newly completed meeting speech on the clipboard without stopping",
     )
 
     p_status = sub.add_parser("status", help="show daemon status")

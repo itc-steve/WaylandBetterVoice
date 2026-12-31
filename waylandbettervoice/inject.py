@@ -107,7 +107,8 @@ def type_text(text: str, trailing_space: bool = True, method: str = "wtype") -> 
     _clipboard_fallback(s)
 
 
-def _clipboard_fallback(s: str) -> None:
+def copy_clipboard(s: str) -> None:
+    """Send literal UTF-8 to the regular clipboard, without typing or notifying."""
     wl_copy = shutil.which("wl-copy")
     if wl_copy:
         try:
@@ -119,13 +120,17 @@ def _clipboard_fallback(s: str) -> None:
             wl_copy = None
     if not wl_copy:
         raise RuntimeError("Could not deliver dictation to the clipboard")
-    notify = shutil.which("notify-send")
-    if notify:
-        try:
-            subprocess.run(
-                [notify, "WaylandBetterVoice", "Transcription copied to clipboard — paste to insert"],
-                check=False,
-                timeout=5,
-            )
-        except (subprocess.SubprocessError, OSError, UnicodeError):
-            pass
+
+
+def notify_clipboard(message: str) -> None:
+    try:
+        notify = shutil.which("notify-send")
+        if notify:
+            subprocess.run([notify, "WaylandBetterVoice", message], check=False, timeout=5)
+    except (subprocess.SubprocessError, OSError, UnicodeError):
+        pass
+
+
+def _clipboard_fallback(s: str) -> None:
+    copy_clipboard(s)
+    notify_clipboard("Transcription copied to clipboard — paste to insert")

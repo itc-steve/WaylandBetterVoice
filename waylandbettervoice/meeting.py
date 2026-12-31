@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from . import audio, config, stt
+from . import audio, config, inject, stt
 
 _RATE = 16000
 _SAMPLE_BYTES = 2
@@ -162,6 +162,7 @@ class _Meeting:
         self.directory = Path(config.MEETING_DIR) / datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f")
         self.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
         self.segments: list[dict[str, Any]] = []
+        self.copied_count = 0
         self.stop_event = threading.Event()
         self.diarizer = _Diarizer(settings)
         # System audio needs monitor=True: pw-record on a '.monitor' target yields silence,
@@ -421,6 +422,26 @@ def stop() -> dict[str, Any]:
             with _lock:
                 if _session is session:
                     _session = None
+
+
+def copy_new() -> bool | None:
+    """Called by the serialized copy handler. None means no live meeting."""
+    with _lock:
+        session = _session
+        if session is None or session.stop_event.is_set():
+            return None
+        # Streams can finish out of order; slice by arrival before sorting or merging.
+        end = len(session.segments)
+        pending = session.segments[session.copied_count:end]
+    lines = [f"{item['speaker']}: {item['text']}" for item in _merge_segments(pending)]
+    if not lines:
+        return False
+    if session.stop_event.is_set():
+        return None
+    inject.copy_clipboard("\n".join(lines))
+    with _lock:
+        session.copied_count = end
+    return True
 
 
 def is_active() -> bool:
